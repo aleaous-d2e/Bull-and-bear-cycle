@@ -9,7 +9,7 @@
 <!-- 统一使用 ECharts -->
 <script src="https://npm.elemecdn.com/echarts@5.4.3/dist/echarts.min.js" defer></script>
 
-<script>(function(){var t='dark';try{var s=localStorage.getItem('site-theme');t=(s==='light'||s==='dark')?s:((new Date().getHours()>=9&&new Date().getHours()<19)?'light':'dark')}catch(e){}document.documentElement.classList.add('theme-'+t);document.documentElement.style.colorScheme=t==='light'?'light':'dark'})();</script>
+<script>(function(){var t='dark';try{var s=localStorage.getItem('site-theme');t=(s==='light'||s==='dark')?s:((new Date().getHours()>=7&&new Date().getHours()<19)?'light':'dark')}catch(e){}document.documentElement.classList.add('theme-'+t);document.documentElement.style.colorScheme=t==='light'?'light':'dark'})();</script>
 <link rel="stylesheet" href="../common/common.css">
 <link rel="stylesheet" href="base_watch.css">
 <!-- 导航：一级 nav-group / 子分组 nav-sub / 菜单项 nav-title / 排序 nav-order（可删任意一行） -->
@@ -147,7 +147,7 @@
 
             <div class="melt-foot">
               口径：两融取「两融余额」（沪深北合计，亿元）；新低为 250 个交易日滚动窗口，触发按 20 个交易日去重。<br>
-              说明：两融余额由交易所 T+1 公布，这里的日期天然比行情晚一个交易日（T+1 早上 08:06 跑批时补到 T 日，不是数据没跑）。<br>
+              说明：两融余额由交易所 T+1 公布。<br>
               <span id="foot-note"></span>
             </div>
           </div>

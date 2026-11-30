@@ -1,32 +1,11 @@
 (function(){
   "use strict";
 
-  const ym2i = s => { const p = s.split('-'); return (+p[0]) * 12 + (+p[1]) - 1; };
-  const i2ym = i => Math.floor(i/12) + '-' + String(i%12+1).padStart(2,'0');
+  const { ymToIndex: ym2i, indexToYM: i2ym } = window;   // 月序号换算用 common.js 的同一套
   const rnd  = s => { const x = Math.sin(s) * 43758.5453; return x - Math.floor(x); };
 
-  /* 主题文字 / 网格 / 涨跌色，统一跟随 common.js 的 getChartTheme() */
-  function theme() {
-    if (window.getChartTheme) return window.getChartTheme();
-    const isLight = document.body.classList.contains('theme-light');
-    return {
-      isLight,
-      text: isLight ? '#6b7280' : '#8ba0bd',
-      grid: isLight ? '#f3f4f6' : 'rgba(139,160,189,0.10)',
-      axis: isLight ? '#e5e7eb' : 'rgba(139,160,189,0.22)',
-      lineRed: isLight ? '#ef4444' : '#f87171',
-      lineGreen: isLight ? '#10b981' : '#34d399',
-      lineBlue: isLight ? '#2563eb' : '#38bdf8',
-      tooltipBg: isLight ? '#ffffff' : '#111c30',
-      crossLine: isLight ? '#d1d5db' : 'rgba(139,160,189,0.4)',
-    };
-  }
-
-  function hexToRgba(hex, a) {
-    const h = hex.replace('#', '');
-    const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
-    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-  }
+  /* 主题色统一取 common.js 的 getChartTheme()（页面脚本总在其后加载） */
+  const { getChartTheme: theme } = window;
 
   const PIVOTS = [
     { d:'2007-10', v:6124, lab:'6124', pos:'above' },
@@ -202,20 +181,13 @@
     return s;
   }
 
-  function nearest(iF) {
-    let best = ALL[0], bd = Infinity;
-    for (const p of ALL) {
-      const d = Math.abs(p.i - iF);
-      if (d < bd) { bd = d; best = p; }
-    }
-    return best;
-  }
-
-  function eventNear(i) {
-    let best = null, bd = 2.5;
-    for (const ev of EVENTS) {
-      const d = Math.abs(ym2i(ev.d) - i);
-      if (d <= bd) { bd = d; best = ev; }
+  /* 取 key 最接近 target 的一项：maxDist 为空则在全表里取最近。
+     原来 nearest（点位）和 eventNear（事件）各写一遍同样的循环，这里合成一个。 */
+  function nearestBy(list, keyOf, target, maxDist) {
+    let best = null, bd = maxDist === undefined ? Infinity : maxDist;
+    for (const it of list) {
+      const d = Math.abs(keyOf(it) - target);
+      if (d <= bd) { bd = d; best = it; }
     }
     return best;
   }
@@ -233,7 +205,7 @@
       if (px < PAD.l || px > W - PAD.r) { hide(); return; }
 
       const iF = X0 + (px - PAD.l) / PW * (X1 - X0);
-      const p = nearest(iF);
+      const p = nearestBy(ALL, q => q.i, iF);
       const x = X(p.i), y = Y(p.v);
 
       cross.setAttribute('x1', x); cross.setAttribute('x2', x);
@@ -241,7 +213,7 @@
       hdot.setAttribute('cx', x); hdot.setAttribute('cy', y);
       hdot.setAttribute('opacity', '1');
 
-      const ev = eventNear(p.i);
+      const ev = nearestBy(EVENTS, ev => ym2i(ev.d), p.i, 2.5);
       tip.innerHTML =
         '<b>' + i2ym(p.i) + '</b> · ' + Math.round(p.v) + ' 点' +
         (ev ? '<span class="ev">◆ ' + ev.t + '</span>' : '');
@@ -273,11 +245,6 @@
   }
 
   window.addEventListener('scroll', hide, { passive: true });
-  window.addEventListener('themeChanged', () => requestAnimationFrame(render));
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', render, { once: true });
-  } else {
-    render();
-  }
+  onTheme(render);
+  onReady(render);
 })();

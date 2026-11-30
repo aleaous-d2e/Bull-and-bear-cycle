@@ -27,11 +27,8 @@ header h1{font-size:var(--fs-title);font-weight:700;letter-spacing:.5px;line-hei
 .track-head .no{font-size:var(--fs-note);font-weight:500;color:var(--muted);letter-spacing:.08em}
 .track-head h2{margin:0;font-size:var(--fs-h2);font-weight:700;color:var(--text)}
 .track-head .q{font-size:var(--fs-note);color:var(--muted);margin:4px 0 0}
-.state-chip{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font-size:var(--fs-note);font-weight:500;border:1px solid var(--line);background:var(--panel)}
-.state-chip .dot{width:9px;height:9px;border-radius:50%}
-.state-chip.cold .dot{background:var(--accent)}
-.state-chip.warm .dot{background:#f59e0b}
-.state-chip.hot .dot{background:#ef4444}
+/* 【已删】.state-chip 五个规则：对应 HTML 里的两个徽标（#priceChip/#flowChip）
+   从未被任何 JS 更新过，页面真正在用的是顶部 #overall 里的 .tags，徽标属死 UI。 */
 
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;min-width:0}

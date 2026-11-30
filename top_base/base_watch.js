@@ -202,9 +202,7 @@
         type: 'category',
         data: dates,
         boundaryGap: false,
-        axisLine: { lineStyle: { color: t.axis } },
-        axisLabel: { color: t.text, formatter: labelFormatter },
-        axisTick: { show: false }
+        ...window.axX(t, { formatter: labelFormatter })
       },
 
       yAxis: [
@@ -226,21 +224,10 @@
         }
       ],
 
-      dataZoom: [
-        { type: 'inside', start: zoom.start, end: zoom.end, minValueSpan },
-        {
-          type: 'slider',
-          bottom: 24,
-          height: 22,
-          start: zoom.start,
-          end: zoom.end,
-          borderColor: t.zoomBorder,
-          backgroundColor: panelBg,
-          fillerColor: t.zoomFill,
-          handleStyle: { color: t.zoomHandle },
-          textStyle: { color: t.zoomText }
-        }
-      ],
+      dataZoom: buildDataZoom(
+        { start: zoom.start, end: zoom.end, minValueSpan }, false, 24, t,
+        { height: 22, backgroundColor: panelBg }   // 这张图滑块比默认略高、底色用面板色
+      ),
 
       series: [
         {
@@ -337,27 +324,11 @@
     chart.resize();
   }
 
-  window.addEventListener('themeChanged', () => {
-    requestAnimationFrame(rebuild);
-  });
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init, { once: true });
-  } else {
-    init();
-  }
+  onTheme(rebuild);
+  onReady(init);
 
   /* ---------- 尺寸自适应 ---------- */
-  window.addEventListener('resize', () => {
-    if (chart) chart.resize();
-  });
-
-  if (window.ResizeObserver) {
-    const ro = new ResizeObserver(() => {
-      if (chart) chart.resize();
-    });
-    ro.observe(chartEl);
-  }
+  autoResizeChart(() => chart, chartEl);
 
 })();
 
@@ -384,8 +355,7 @@ const INDEX_TRENDS = {
     { key: 'high', name: '高风险',   color: '#ef4444', anchors: ['2015-05', '2021-07'], pick: 'high' }
   ],
   '科创50': [
-    { key: 'low',  name: '国运支撑', color: '#38bdf8', anchors: ['2024-09', '2026-11'], pick: 'low' },
-    { key: 'mix',  name: '低估定投', color: '#a78bfa', anchors: ['2022-04', '2023-08'], pick: 'low' },
+    { key: 'low',  name: '国运支撑', color: '#38bdf8', anchors: ['2024-09', '2026-10'], pick: 'low' }
   ]
 };
 
@@ -400,6 +370,7 @@ const INDEX_TRENDS = {
   if (!names.length) return;
 
   const switchEl   = document.getElementById('indexSwitch');
+  const titleEl    = document.querySelector('.chart-price-card .chart-title');
   const dropInfoEl = document.getElementById('dropInfo');
   const btnLow     = document.getElementById('btnLow');
   const btnMix     = document.getElementById('btnMix');
@@ -552,9 +523,7 @@ const INDEX_TRENDS = {
         type: 'category',
         data: dates,
         boundaryGap: true, // K线图必须为 true
-        axisLine: { lineStyle: { color: t.axis } },
-        axisLabel: {
-          color: t.text,
+        ...window.axX(t, {
           fontSize: 12,
           // 统一格式为 YY-MM，格式固定且宽度一致
           formatter: (val) => {
@@ -563,8 +532,7 @@ const INDEX_TRENDS = {
             if (parts.length < 2) return val;
             return `${parts[0].slice(2)}-${parts[1]}`;
           }
-        },
-        axisTick: { show: false }
+        })
       },
       yAxis: {
         type: 'value',
@@ -574,11 +542,7 @@ const INDEX_TRENDS = {
           return isNaN(value.min) ? 0 : Math.floor(value.min * 0.95);
         },
         // 隐藏最底部的刻度标签，防止与 X 轴第一个标签重叠
-        axisLabel: {
-          color: t.text,
-          showMinLabel: false
-        },
-        splitLine: { lineStyle: { color: t.grid } },
+        ...window.axY(t, { showMinLabel: false }),
         axisLine: { show: true, lineStyle: { color: t.axis } }
       },
       dataZoom: [
@@ -633,32 +597,18 @@ const INDEX_TRENDS = {
       switchEl.querySelectorAll('button').forEach(b => {
         b.classList.toggle('active', b.dataset.name === name);
       });
+      if (titleEl) titleEl.textContent = name + '指数月线与趋势轨道';   // 标题跟着切换，别把深证画在上证的标题下
       renderChart();
     });
     switchEl.appendChild(btn);
   });
 
   /* ---------- 主题与尺寸自适应 ---------- */
-  window.addEventListener('themeChanged', () => {
-    requestAnimationFrame(() => renderChart());
-  });
+  onTheme(renderChart);
 
-  window.addEventListener('resize', () => {
-    if (chart) chart.resize();
-  });
+  autoResizeChart(() => chart, chartEl);
 
-  if (window.ResizeObserver) {
-    new ResizeObserver(() => {
-      if (chart) chart.resize();
-    }).observe(chartEl);
-  }
-
-  // 初始渲染
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', renderChart, { once: true });
-  } else {
-    renderChart();
-  }
+  onReady(renderChart);   // 初始渲染
 })();
 
 
@@ -669,8 +619,6 @@ const INDEX_TRENDS = {
    ========================================================= */
 (function () {
   'use strict';
-
-  const fmt = (v, n = 2) => (v === null || v === undefined) ? '—' : v.toLocaleString('zh-CN', { minimumFractionDigits: n, maximumFractionDigits: n });
 
   let S = null, chart = null, years = 1;
 
@@ -758,12 +706,6 @@ const INDEX_TRENDS = {
     return `${m.d} 那次触发时股价已高出低点 ${(m.off * 100).toFixed(1)}%，属反弹中途而非底部，是偏离最大的一次。`;
   }
 
-  function rgba(hex, a) {
-    const h = hex.replace('#', '');
-    const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
-    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-  }
-
   function kpis() {
     const { ev, lastBal, lastPrice, minBal250, minPrice250 } = S;
     const bLow = Math.abs(lastBal - minBal250) < 0.011;
@@ -773,7 +715,7 @@ const INDEX_TRENDS = {
 
     const T = window.getChartTheme();
     const pill = (txt, color) => txt
-      ? `<span class="pill" style="background:${rgba(color, .12)};color:${color}">${txt}</span> `
+      ? `<span class="pill" style="background:${window.rgba(color, .12)};color:${color}">${txt}</span> `
       : '';
 
     const row = (k, date, val, u, d, tagColor, tag) => `<div class="card kpi">
@@ -845,16 +787,12 @@ const INDEX_TRENDS = {
           两融 ${fmt(b[i], 0)} 亿<br>平均股价 ${fmt(p[i], 2)} 元`;
       }),
       xAxis: { type: 'category', data: dates, boundaryGap: false,
-        axisLine: { lineStyle: { color: T.axis } }, axisTick: { show: false },
-        axisLabel: { ...text, color: T.text, hideOverlap: true } },
+        ...window.axX(T, { ...text, hideOverlap: true }) },
       yAxis: [
         { type: 'value', position: 'left', scale: true,
-          axisLine: { show: false }, axisTick: { show: false },
-          splitLine: { lineStyle: { color: T.grid } },
-          axisLabel: { ...text, color: T.text, formatter: v => (v / 10000).toFixed(1) + ' 万亿' } },
+          ...window.axY(T, { ...text, formatter: v => (v / 10000).toFixed(1) + ' 万亿' }) },
         { type: 'value', position: 'right', scale: true,
-          axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false },
-          axisLabel: { ...text, color: T.text } }
+          ...window.axY(T, { ...text }), splitLine: { show: false } }
       ],
       series: [
         { name: '两融余额（左轴·万亿）', type: 'line', data: b, showSymbol: false, yAxisIndex: 0,
@@ -896,16 +834,12 @@ const INDEX_TRENDS = {
   }
 
   /* common.js 切换主题后会派发 themeChanged，图表与表格配色跟着换 */
-  window.addEventListener('themeChanged', () => {
+  onTheme(() => {
     if (!chart) return;
     draw();
     events();
     kpis();
   });
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', render, { once: true });
-  } else {
-    render();
-  }
+  onReady(render);
 })();

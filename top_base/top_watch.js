@@ -36,75 +36,18 @@
       '<td class="n">'+tag+'</td></tr>';
   }).join('');
 
-  /* ---------- 图一：月K + MA6 + 门槛 ---------- */
-  // 主题色板统一来自 common.js（同一页面已先加载，不再保留本地兜底对象）
-  var theme = window.getChartTheme();
-  var upColor = theme.lineRed, downColor = theme.lineGreen;
+  /* ---------- 配色（每次绘制都重新取，切主题才能跟着变） ---------- */
+  function palette(){
+    var t = window.getChartTheme();
+    return { t: t, up: t.lineRed, down: t.lineGreen };
+  }
+
+  /* ---------- 图一 / 图二共用的数据 ---------- */
   var dates = months.map(function(m){return m.month;});
   var candle = months.map(function(m){return [m.open,m.close,m.low,m.high];});
   var ma6Arr = months.map(function(m){return m.ma6;});
   var gateArr = D.gate;
-  // 【修复】历史高点数字原来贴着 K 线画，常常被当月蜡烛的影线穿过、数字缺一笔；
-  // 现在抬高 distance 并加一层底色，数字压在上方单独可读。
-  var peakData = peaks.map(function(p){ return {value:[p.month,p.high], label:{
-    show:p.month!=='2011-03', position:'top', distance:8, fontSize:10,
-    backgroundColor: theme && theme.isLight ? 'rgba(255,255,255,.92)' : 'rgba(17,28,48,.9)',
-    padding:[1,3], borderRadius:3, color: theme ? theme.text : '#666'
-  }}; });
 
-  var chartAvg = echarts.init(document.getElementById('chartAvg'));
-  chartAvg.setOption({
-    backgroundColor:'transparent',animationDuration:600,
-    grid:{left:56,right:30,top:40,bottom:48},
-    tooltip:{trigger:'axis',confine:true,
-      backgroundColor:theme.tooltipBg,borderColor:theme.tooltipBorder,
-      textStyle:{color:theme.tooltipText,fontSize:12},padding:[10,14],
-      axisPointer:{type:'cross',label:{backgroundColor:theme.crossLabelBg,color:'#fff'}},
-      formatter:function(ps){
-        var i=ps[0].dataIndex, m=months[i];
-        var s='<div style="font-weight:600;font-size:13px;color:'+(theme.tooltipText)+';margin-bottom:4px">'+m.month+'</div>';
-        var closeColor = m.close>=m.open?upColor:downColor;
-        s+='<div style="font-size:12px;line-height:1.75">开 <b>'+fx(m.open,2)+'</b>　高 <b>'+fx(m.high,2)+'</b>　低 <b>'+fx(m.low,2)+'</b>　收 <b style="color:'+closeColor+'">'+fx(m.close,2)+'</b></div>';
-        var biasColor = (m.bias12||0)>=0?upColor:downColor;
-        if(m.ma6!=null) s+='<div style="font-size:12px;line-height:1.75">MA6 <b>'+fx(m.ma6,2)+'</b>　BIAS12 <b style="color:'+biasColor+'">'+sg(m.bias12,1)+'%</b></div>';
-        return s;
-      }},
-    xAxis:{type:'category',data:dates,boundaryGap:true,
-      axisLine:{lineStyle:{color:theme.axis}},axisTick:{show:false},
-      axisLabel:{color:theme.text,fontSize:11,margin:14,
-        formatter:function(v){return v.slice(0,4);},
-        interval:function(i,v){return v.slice(5)==='01'&&parseInt(v.slice(0,4),10)%2===0;}},
-      splitLine:{show:false}},
-    yAxis:{type:'value',min:4,axisLine:{show:false},axisTick:{show:false},
-      axisLabel:{color:theme.text,fontSize:11,margin:12},
-      splitLine:{lineStyle:{color:theme.grid,type:'dashed',width:1}}},
-    series:[
-      {name:'均价月K',type:'candlestick',data:candle,z:2,
-        itemStyle:{color:upColor,color0:downColor,borderColor:upColor,borderColor0:downColor}},
-      {name:'75% 门槛',type:'line',data:gateArr,showSymbol:false,connectNulls:false,z:1,
-        lineStyle:{width:2.2,color:theme.lineGreen},
-        areaStyle:{color:'rgba(16,185,129,.06)',origin:'start'}},
-      {name:'月线 MA6',type:'line',data:ma6Arr,showSymbol:false,z:3,
-        lineStyle:{width:1.3,color:theme.lineBlue,type:'dotted',opacity:.9}},
-      {name:'历史均价顶',type:'scatter',z:4,silent:true,symbolSize:9,
-        itemStyle:{color:'#c77a21',borderColor:theme.tooltipBg,borderWidth:1.6},
-        label:{position:'top',distance:9,color:'#9a5f12',fontSize:11,fontWeight:600,
-          formatter:function(p){return p.value[1].toFixed(2);}},
-        data:peakData},
-      {name:'门槛水位',type:'line',silent:true,symbol:'none',z:1,
-        markLine:{silent:true,symbol:'none',
-          label:{show:true,position:'insideStartTop',color:'#a86315',fontSize:11,distance:6,
-            /* 【修复】门槛文字原来被虚线穿过，加一层底色让数字能看清 */
-            backgroundColor: (theme && theme.isLight) ? 'rgba(255,255,255,.92)' : 'rgba(17,28,48,.9)',
-            padding:[1,4], borderRadius:3,
-            formatter:'门槛  '+fx(cur.gate,1)+' 元'},
-          lineStyle:{color:'#c77a21',type:'dashed',width:1.2},
-          data:[{yAxis:cur.gate}]}}
-    ]
-  });
-  window.addEventListener('resize',function(){chartAvg.resize();});
-
-  /* ---------- 图二：最近一轮三轨 ---------- */
   var recent = months.filter(function(m){return m.month>='2024-01';});
   var rMonths = recent.map(function(m){return m.month;});
   var rClose = recent.map(function(m){return m.close;});
@@ -127,56 +70,127 @@
   document.getElementById('recentFoot').textContent =
     (m1Peak?m1Peak.month+' M1 见顶':'')+(accPeak?' · '+accPeak.month+' 开户峰值':'')+' · '+peaks[peaks.length-1].month+' 均价顶';
 
-  var ax={type:'category',data:rMonths,boundaryGap:true,axisLine:{lineStyle:{color:theme.axis}},axisTick:{show:false},
-    axisLabel:{show:false},splitLine:{show:false}};
-  function bands(){ return {silent:true,data:[
-    [{xAxis:'2025-09',itemStyle:{color:'rgba(245,158,11,.10)'}},{xAxis:'2026-05'}],
-    [{xAxis:'2026-06',itemStyle:{color:'rgba(239,68,68,.08)'}},{xAxis:rMonths[rMonths.length-1]}]]}; }
-  function vlines(){ var pts=[{xAxis:'2025-09'},{xAxis:accPeak?accPeak.month:null},{xAxis:peaks[peaks.length-1].month}]
-    .filter(function(p){return p.xAxis;});
-    return {silent:true,symbol:'none',lineStyle:{color:theme.axis,type:'dashed',width:1},data:pts}; }
+  /* ---------- 图一：月K + MA6 + 门槛 ---------- */
+  function avgOption(){
+    var P = palette(), theme = P.t, upColor = P.up, downColor = P.down;
 
+    // 历史高点数字原来贴着 K 线画，常被当月蜡烛影线穿过，抬高 distance 并加底色
+    var peakData = peaks.map(function(p){ return {value:[p.month,p.high], label:{
+      show:p.month!=='2011-03', position:'top', distance:8, fontSize:10,
+      backgroundColor: theme.isLight ? 'rgba(255,255,255,.92)' : 'rgba(17,28,48,.9)',
+      padding:[1,3], borderRadius:3, color: theme.text
+    }}; });
+
+    return {
+      backgroundColor:'transparent',animationDuration:600,
+      grid:{left:56,right:30,top:40,bottom:48},
+      tooltip:{trigger:'axis',confine:true,
+        backgroundColor:theme.tooltipBg,borderColor:theme.tooltipBorder,
+        textStyle:{color:theme.tooltipText,fontSize:12},padding:[10,14],
+        axisPointer:{type:'cross',label:{backgroundColor:theme.crossLabelBg,color:'#fff'}},
+        formatter:function(ps){
+          var i=ps[0].dataIndex, m=months[i];
+          var s='<div style="font-weight:600;font-size:13px;color:'+theme.tooltipText+';margin-bottom:4px">'+m.month+'</div>';
+          var closeColor = m.close>=m.open?upColor:downColor;
+          s+='<div style="font-size:12px;line-height:1.75">开 <b>'+fx(m.open,2)+'</b>　高 <b>'+fx(m.high,2)+'</b>　低 <b>'+fx(m.low,2)+'</b>　收 <b style="color:'+closeColor+'">'+fx(m.close,2)+'</b></div>';
+          var biasColor = (m.bias12||0)>=0?upColor:downColor;
+          if(m.ma6!=null) s+='<div style="font-size:12px;line-height:1.75">MA6 <b>'+fx(m.ma6,2)+'</b>　BIAS12 <b style="color:'+biasColor+'">'+sg(m.bias12,1)+'%</b></div>';
+          return s;
+        }},
+      xAxis:{type:'category',data:dates,boundaryGap:true,...window.axX(theme,{fontSize:11,margin:14,
+        formatter:function(v){return v.slice(0,4);},
+        interval:function(i,v){return v.slice(5)==='01'&&parseInt(v.slice(0,4),10)%2===0;}})},
+      yAxis:{type:'value',min:4,...window.axY(theme,{fontSize:11,margin:12},{type:'dashed',width:1})},
+      series:[
+        {name:'均价月K',type:'candlestick',data:candle,z:2,
+          itemStyle:{color:upColor,color0:downColor,borderColor:upColor,borderColor0:downColor}},
+        {name:'75% 门槛',type:'line',data:gateArr,showSymbol:false,connectNulls:false,z:1,
+          lineStyle:{width:2.2,color:theme.lineGreen},
+          areaStyle:{color:'rgba(16,185,129,.06)',origin:'start'}},
+        {name:'月线 MA6',type:'line',data:ma6Arr,showSymbol:false,z:3,
+          lineStyle:{width:1.3,color:theme.lineBlue,type:'dotted',opacity:.9}},
+        {name:'历史均价顶',type:'scatter',z:4,silent:true,symbolSize:9,
+          itemStyle:{color:'#c77a21',borderColor:theme.tooltipBg,borderWidth:1.6},
+          label:{position:'top',distance:9,color:'#9a5f12',fontSize:11,fontWeight:600,
+            formatter:function(p){return p.value[1].toFixed(2);}},
+          data:peakData},
+        {name:'门槛水位',type:'line',silent:true,symbol:'none',z:1,
+          markLine:{silent:true,symbol:'none',
+            label:{show:true,position:'insideStartTop',color:'#a86315',fontSize:11,distance:6,
+              backgroundColor: theme.isLight ? 'rgba(255,255,255,.92)' : 'rgba(17,28,48,.9)',
+              padding:[1,4], borderRadius:3,
+              formatter:'门槛  '+fx(cur.gate,1)+' 元'},
+            lineStyle:{color:'#c77a21',type:'dashed',width:1.2},
+            data:[{yAxis:cur.gate}]}}
+      ]
+    };
+  }
+
+  /* ---------- 图二：最近一轮三轨 ---------- */
+  function recentOption(){
+    var P = palette(), theme = P.t, upColor = P.up, downColor = P.down;
+
+    // 三条轨共用一套横轴骨架，只有最下面一条露日期标签
+    var ax = {type:'category',data:rMonths,boundaryGap:true,...window.axX(theme,{show:false})};
+
+    function bands(){ return {silent:true,data:[
+      [{xAxis:'2025-09',itemStyle:{color:'rgba(245,158,11,.10)'}},{xAxis:'2026-05'}],
+      [{xAxis:'2026-06',itemStyle:{color:'rgba(239,68,68,.08)'}},{xAxis:rMonths[rMonths.length-1]}]]}; }
+    function vlines(){ var pts=[{xAxis:'2025-09'},{xAxis:accPeak?accPeak.month:null},{xAxis:peaks[peaks.length-1].month}]
+      .filter(function(p){return p.xAxis;});
+      return {silent:true,symbol:'none',lineStyle:{color:theme.axis,type:'dashed',width:1},data:pts}; }
+
+    return {
+      backgroundColor:'transparent',animationDuration:900,
+      tooltip:buildAxisTooltip(theme,function(ps){
+        var i=ps[0].dataIndex,k=rMonths[i];
+        return '<div style="font-weight:600;font-size:13px;margin-bottom:4px">'+k+'</div>'+
+          '<div style="font-size:12px;line-height:1.75">平均股价　<b>'+(rClose[i]!=null?rClose[i].toFixed(2):'—')+'</b> 元</div>'+
+          '<div style="font-size:12px;line-height:1.75">M1 同比　<b style="color:'+(rM1[i]!=null?(rM1[i]>=0?upColor:downColor):'inherit')+'">'+(rM1[i]!=null?rM1[i].toFixed(1)+'%':'—')+'</b></div>'+
+          '<div style="font-size:12px;line-height:1.75">月开户　　<b>'+(rAcc[i]!=null?rAcc[i].toFixed(1)+' 万':'—')+'</b></div>';
+      }),
+      axisPointer:{link:[{xAxisIndex:'all'}]},
+      grid:[{left:66,right:30,top:40,height:'34%'},{left:66,right:30,top:'52%',height:'17%'},{left:66,right:30,top:'76%',height:'18%'}],
+      xAxis:[
+        Object.assign({},ax,{gridIndex:0}),
+        Object.assign({},ax,{gridIndex:1}),
+        Object.assign({},ax,{gridIndex:2,axisLabel:{show:true,color:theme.text,fontSize:11,
+          interval:function(i,v){return /-(01|04|07|10)$/.test(v);}}})
+      ],
+      yAxis:[
+        {gridIndex:0,min:12,max:36,splitNumber:4,...window.axY(theme,{fontSize:11},{type:'dashed'}),
+         name:'元',nameTextStyle:{color:theme.text,fontSize:11},nameGap:8},
+        {gridIndex:1,min:-5,max:9.2,splitNumber:3,...window.axY(theme,{fontSize:11,formatter:'{value}%'},{type:'dashed'})},
+        {gridIndex:2,min:0,max:575,splitNumber:3,...window.axY(theme,{fontSize:11},{type:'dashed'})}
+      ],
+      series:[
+        {name:'平均股价',type:'line',xAxisIndex:0,yAxisIndex:0,data:rClose,
+          lineStyle:{color:'#8a5a7a',width:3.2},itemStyle:{color:'#8a5a7a'},showSymbol:false,
+          areaStyle:{color:'rgba(138,90,122,0.08)'},markArea:bands(),markLine:vlines()},
+        {name:'M1 同比',type:'bar',xAxisIndex:1,yAxisIndex:1,data:rM1,barWidth:'62%',
+          itemStyle:{color:function(p){return p.value>=0?upColor:downColor;},opacity:.86},markArea:bands(),
+          markLine:{silent:true,symbol:'none',data:[{yAxis:0,lineStyle:{color:theme.axis,width:1}}]}},
+        {name:'月开户',type:'bar',xAxisIndex:2,yAxisIndex:2,data:rAcc,barWidth:'58%',
+          itemStyle:{color:function(p){return (p.value||0)>=250?'#3A6EA5':'#A8BDD2';},opacity:.9},
+          markArea:bands(),markLine:vlines()}
+      ]
+    };
+  }
+
+  /* ---------- 两张图的初始化 / 重绘 ---------- */
+  var chartAvg = echarts.init(document.getElementById('chartAvg'));
   var chartRecent = echarts.init(document.getElementById('chartRecent'));
-  chartRecent.setOption({
-    backgroundColor:'transparent',animationDuration:900,
-    tooltip:window.buildAxisTooltip?buildAxisTooltip(theme,function(ps){
-      var i=ps[0].dataIndex,k=rMonths[i];
-      return '<div style="font-weight:600;font-size:13px;margin-bottom:4px">'+k+'</div>'+
-        '<div style="font-size:12px;line-height:1.75">平均股价　<b>'+(rClose[i]!=null?rClose[i].toFixed(2):'—')+'</b> 元</div>'+
-        '<div style="font-size:12px;line-height:1.75">M1 同比　<b style="color:'+(rM1[i]!=null?(rM1[i]>=0?upColor:downColor):'inherit')+'">'+(rM1[i]!=null?rM1[i].toFixed(1)+'%':'—')+'</b></div>'+
-        '<div style="font-size:12px;line-height:1.75">月开户　　<b>'+(rAcc[i]!=null?rAcc[i].toFixed(1)+' 万':'—')+'</b></div>';
-    }):{},
-    axisPointer:{link:[{xAxisIndex:'all'}]},
-    grid:[{left:66,right:30,top:40,height:'34%'},{left:66,right:30,top:'52%',height:'17%'},{left:66,right:30,top:'76%',height:'18%'}],
-    xAxis:[
-      Object.assign({},ax,{gridIndex:0}),
-      Object.assign({},ax,{gridIndex:1}),
-      Object.assign({},ax,{gridIndex:2,axisLabel:{show:true,color:theme.text,fontSize:11,
-        interval:function(i,v){return /-(01|04|07|10)$/.test(v);}}})
-    ],
-    yAxis:[
-      {gridIndex:0,min:12,max:36,splitNumber:4,axisLabel:{color:theme.text,fontSize:11},
-       axisLine:{show:false},axisTick:{show:false},splitLine:{lineStyle:{color:theme.grid,type:'dashed'}},
-       name:'元',nameTextStyle:{color:theme.text,fontSize:11},nameGap:8},
-      {gridIndex:1,min:-5,max:9.2,splitNumber:3,axisLabel:{color:theme.text,fontSize:11,formatter:'{value}%'},
-       axisLine:{show:false},axisTick:{show:false},splitLine:{lineStyle:{color:theme.grid,type:'dashed'}}},
-      {gridIndex:2,min:0,max:575,splitNumber:3,axisLabel:{color:theme.text,fontSize:11},
-       axisLine:{show:false},axisTick:{show:false},splitLine:{lineStyle:{color:theme.grid,type:'dashed'}}}
-    ],
-    series:[
-      {name:'平均股价',type:'line',xAxisIndex:0,yAxisIndex:0,data:rClose,
-        lineStyle:{color:'#8a5a7a',width:3.2},itemStyle:{color:'#8a5a7a'},showSymbol:false,
-        areaStyle:{color:'rgba(138,90,122,0.08)'},markArea:bands(),markLine:vlines()},
-      {name:'M1 同比',type:'bar',xAxisIndex:1,yAxisIndex:1,data:rM1,barWidth:'62%',
-        itemStyle:{color:function(p){return p.value>=0?upColor:downColor;},opacity:.86},markArea:bands(),
-        markLine:{silent:true,symbol:'none',data:[{yAxis:0,lineStyle:{color:theme.axis,width:1}}]}},
-      {name:'月开户',type:'bar',xAxisIndex:2,yAxisIndex:2,data:rAcc,barWidth:'58%',
-        itemStyle:{color:function(p){return (p.value||0)>=250?'#3A6EA5':'#A8BDD2';},opacity:.9},
-        markArea:bands(),markLine:vlines()}
-    ]
-  });
-  window.addEventListener('resize',function(){chartRecent.resize();});
-  setTimeout(function(){chartRecent.resize();},120);
+
+  function draw(){
+    chartAvg.setOption(avgOption(), true);
+    chartRecent.setOption(recentOption(), true);
+    setTimeout(function(){ chartAvg.resize(); chartRecent.resize(); }, 120);
+  }
+
+  autoResizeChart(function(){ return chartAvg; }, document.getElementById('chartAvg'));
+  autoResizeChart(function(){ return chartRecent; }, document.getElementById('chartRecent'));
+  onTheme(draw);   // 切主题重绘，别留上一套配色
+  draw();
 
   /* ---------- 四轮资金参照表 ---------- */
   function leadTag(lead){

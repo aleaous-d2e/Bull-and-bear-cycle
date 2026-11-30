@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <link rel="icon" type="image/svg+xml" href="../common/favicon.svg">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>阿巴阿钟 · 平均股价推演</title>
 <!-- 引入公共样式 -->
-<script>(function(){var t='dark';try{var s=localStorage.getItem('site-theme');t=(s==='light'||s==='dark')?s:((new Date().getHours()>=9&&new Date().getHours()<19)?'light':'dark')}catch(e){}document.documentElement.classList.add('theme-'+t);document.documentElement.style.colorScheme=t==='light'?'light':'dark'})();</script>
+<script>(function(){var t='dark';try{var s=localStorage.getItem('site-theme');t=(s==='light'||s==='dark')?s:((new Date().getHours()>=7&&new Date().getHours()<19)?'light':'dark')}catch(e){}document.documentElement.classList.add('theme-'+t);document.documentElement.style.colorScheme=t==='light'?'light':'dark'})();</script>
 <link rel="stylesheet" href="../common/common.css">
 <link rel="stylesheet" href="avg_price.css">
 <script src="https://npm.elemecdn.com/echarts@5.4.3/dist/echarts.min.js" defer></script>
@@ -25,6 +25,7 @@
 
         <header>
           <h1>阿巴阿钟</h1>
+          <span class="pending-chip" id="pendingChip" hidden></span>
         </header>
 
         <!-- ================= KPI 卡片 ================= -->

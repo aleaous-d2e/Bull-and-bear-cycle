@@ -247,7 +247,7 @@ function insertNoteBar() {
   }
 
   // 【修复】原来这里会往提示栏追加「模拟值 / 数据截至 X、N 个交易日待补」两段文字，
-  // 页面被拉长也挤。现在只在图表右上角挂一个「待补」角标（见 pendingBadge），
+  // 页面被拉长也挤。现在只在标题旁挂一个「待补」小标签（见 renderPendingChip），
   // 占位补齐后角标自动消失，提示栏保持干净。
 }
 
@@ -293,26 +293,18 @@ function getValuationMarks(theme) {
   });
 }
 
-/* 【修复】「待补」只在图里标，不再往页面提示栏塞文字：
-   有 is_mock 占位日时，在图表右上角挂一个小角标（列出最近几个日期），
-   数据补齐后占位清空，角标自然不画，不需要任何额外清理逻辑。 */
-function pendingBadge(theme) {
+/* 「待补」改为标题旁的小标签（HTML），不再往画布里塞 graphic：
+   画布角标会压到 K 线、月线页两张图各画一个还重复；HTML 一处即可，
+   数据补齐后占位清空，标签自动隐藏。 */
+function renderPendingChip() {
+  const chip = $('pendingChip');
+  if (!chip) return;
   const pending = dailySeries.filter(s => s.is_mock).map(s => s.date)
     .concat(mockTail.map(s => s.date));
-  if (!pending.length) return [];
-  const isMobile = window.innerWidth <= 720;
+  chip.hidden = !pending.length;
+  if (!pending.length) return;
   const shown = pending.slice(-3).map(d => d.slice(5)).join('、') + (pending.length > 3 ? '…' : '');
-  return [{
-    type: 'text', right: isMobile ? 6 : 10, top: isMobile ? 20 : 84, z: 100, silent: true,   // 下移到轴名「价格(元)」下方，避免压字
-    style: {
-      text: isMobile ? ('待补 ' + pending.length + ' 天') : ('待补 ' + shown),
-      fill: theme.isLight ? '#b45309' : '#fbbf24',
-      font: '600 ' + (isMobile ? 10 : 11) + 'px -apple-system, system-ui, sans-serif',
-      backgroundColor: theme.isLight ? 'rgba(245,158,11,.14)' : 'rgba(245,158,11,.18)',
-      padding: [2, 6], borderRadius: 4,
-      borderColor: 'rgba(245,158,11,.45)', borderWidth: 1
-    }
-  }];
+  chip.textContent = '待补 ' + shown;
 }
 
 function renderChart() {
@@ -353,23 +345,21 @@ function renderChart() {
     }),
     xAxis: {
       type: 'category', data: series.map(s => s.date),
-      axisLine: { lineStyle: { color: theme.axis } },
-      axisLabel: { color: theme.text, fontSize: isMobile ? 10 : 11, interval: 'auto', hideOverlap: true }
+      ...window.axX(theme, { fontSize: isMobile ? 10 : 11, interval: 'auto', hideOverlap: true })
     },
     yAxis: [
       {
         type: 'value', name: isMobile ? '' : '市值/GDP', nameTextStyle: { color: theme.lineBlue, fontSize: 12 }, nameGap: 25,
-        position: 'left', min: 0.1, max: 1.5, axisLine: { show: false }, axisTick: { show: false },
-        splitLine: { lineStyle: { color: theme.grid } }, axisLabel: { color: theme.lineBlue, fontSize: isMobile ? 10 : 11 }
+        position: 'left', min: 0.1, max: 1.5,
+        ...window.axY(theme, { color: theme.lineBlue, fontSize: isMobile ? 10 : 11 })
       },
       {
         type: 'value', name: isMobile ? '' : '价格(元)', nameTextStyle: { color: theme.lineYellow, fontSize: 12 },
-        position: 'right', min: 4, max: 36, axisLine: { show: false }, axisTick: { show: false },
-        splitLine: { show: false }, axisLabel: { color: theme.lineYellow, fontSize: isMobile ? 10 : 11 }
+        position: 'right', min: 4, max: 36,
+        ...window.axY(theme, { color: theme.lineYellow, fontSize: isMobile ? 10 : 11 }), splitLine: { show: false }
       }
     ],
     dataZoom: buildDataZoom({ start: startPercent, end: 100 }, isMobile, isMobile ? 4 : 12, theme),
-    graphic: pendingBadge(theme),   // 【修复】占位日只在图里标「待补」
     series: [
       {
         name: '市值/GDP', type: 'line', yAxisIndex: 0, data: series.map(s => +s.ratio.toFixed(4)),
@@ -457,10 +447,9 @@ function renderPriceChart() {
         };
       });
     }),
-    xAxis: { type: 'category', data: agg.map(g => g.key), boundaryGap: true, axisLine: { lineStyle: { color: theme.axis } }, axisTick: { show: false }, axisLabel: { color: theme.text, fontSize: isMobile ? 10 : 11, interval: 'auto', hideOverlap: true } },
-    yAxis: { scale: true, axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: theme.grid } }, axisLabel: { color: theme.text, fontSize: isMobile ? 10 : 11 } },
+    xAxis: { type: 'category', data: agg.map(g => g.key), boundaryGap: true, ...window.axX(theme, { fontSize: isMobile ? 10 : 11, interval: 'auto', hideOverlap: true }) },
+    yAxis: { scale: true, ...window.axY(theme, { fontSize: isMobile ? 10 : 11 }) },
     dataZoom: buildDataZoom({ startValue: startIndex, endValue: total - 1 }, isMobile, isMobile ? 4 : 10, theme),
-    graphic: pendingBadge(theme),   // 【修复】占位日只在图里标「待补」
     series: seriesArr
   }, true);
 }
@@ -496,7 +485,7 @@ function showError(err) {
 /* ============================================================
    8. 启动 & 交互
    ============================================================ */
-window.addEventListener('themeChanged', () => { if (chart) renderChart(); if (priceChart) renderPriceChart(); });
+onTheme(() => { if (chart) renderChart(); if (priceChart) renderPriceChart(); });
 
 (function main() {
   const data = window.MARKET_DATA;
@@ -515,6 +504,7 @@ window.addEventListener('themeChanged', () => { if (chart) renderChart(); if (pr
   insertNoteBar();
 
   renderKPI();
+  renderPendingChip();
   renderChart();
   renderPriceChart();
   renderTable();
@@ -573,27 +563,17 @@ window.addEventListener('themeChanged', () => { if (chart) renderChart(); if (pr
 
   /* ---------- 小工具 ---------- */
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
-  function toNum(v) {
-    if (v == null || v === '') return null;
-    var n = typeof v === 'number' ? v : parseFloat(v);
-    return isFinite(n) ? n : null;
-  }
-  function fmt2(v) { var n = toNum(v); return n == null ? '—' : n.toFixed(2); }
   /* 月份 ↔ 月序号：直接用 common.js 的 ymToIndex / indexToYM，这里保留原变量名减少改动 */
   var ymIndex = window.ymToIndex;
   var ymFromIndex = window.indexToYM;
-  function alpha(hex, a) {
-    var n = parseInt(hex.slice(1), 16);
-    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
-  }
   function trackAt(t, idx) {
     return t.startPrice + t.slope * (idx - ymIndex(t.startYM));
   }
 
   /* ---------- 1. 数据准备：复用 aggregateOHLC + sortByDate ---------- */
   function normalizeRow(it) {
-    var price = toNum(it.price), open = toNum(it.open),
-        close = toNum(it.close), low = toNum(it.low), high = toNum(it.high);
+    var price = num(it.price, null), open = num(it.open, null),
+        close = num(it.close, null), low = num(it.low, null), high = num(it.high, null);
     if (open == null)  open  = price != null ? price : close;
     if (close == null) close = price != null ? price : open;
     if (open == null || close == null) return null;
@@ -808,20 +788,20 @@ window.addEventListener('themeChanged', () => { if (chart) renderChart(); if (pr
         var v = realObj[ym];
         var c1 = Number(v.close) > Number(v.open) ? CUSTOM_RED : CUSTOM_GREEN;
         res += '<div style="color:' + c1 + ';font-weight:600;margin-bottom:2px;">历史K线</div>';
-        res += '<div>开 ' + fmt2(v.open) + ' 高 ' + fmt2(v.high) + ' 低 ' + fmt2(v.low) + ' 收 <b style="color:' + c1 + '">' + fmt2(v.close) + '</b></div>';
+        res += '<div>开 ' + window.formatNumber(v.open) + ' 高 ' + window.formatNumber(v.high) + ' 低 ' + window.formatNumber(v.low) + ' 收 <b style="color:' + c1 + '">' + window.formatNumber(v.close) + '</b></div>';
       }
       if (forecastObj[ym]) {
         var f = forecastObj[ym];
         var c2 = Number(f[1]) > Number(f[0]) ? CUSTOM_RED : CUSTOM_GREEN;
         res += '<div style="color:' + c2 + ';font-weight:600;margin:4px 0 2px;">推演K线 · ' + (forecastTag[ym] || '') + '</div>';
-        res += '<div>开 ' + fmt2(f[0]) + ' 高 ' + fmt2(f[3]) + ' 低 ' + fmt2(f[2]) + ' 收 <b style="color:' + c2 + '">' + fmt2(f[1]) + '</b></div>';
+        res += '<div>开 ' + window.formatNumber(f[0]) + ' 高 ' + window.formatNumber(f[3]) + ' 低 ' + window.formatNumber(f[2]) + ' 收 <b style="color:' + c2 + '">' + window.formatNumber(f[1]) + '</b></div>';
         res += '<div style="font-size:11px;opacity:.65;margin-top:2px;">※ 结构推演，非真实数据</div>';
       }
       if (idx >= ymIndex(TRACK_UP.startYM)) {
-        res += '<div style="margin-top:4px;color:' + theme.lineBlue + ';">上轨 ' + fmt2(trackAt(TRACK_UP, idx)) + '</div>';
+        res += '<div style="margin-top:4px;color:' + theme.lineBlue + ';">上轨 ' + window.formatNumber(trackAt(TRACK_UP, idx)) + '</div>';
       }
       if (idx >= ymIndex(TRACK_LOW.startYM)) {
-        res += '<div style="color:' + CUSTOM_RED + ';">下轨 ' + fmt2(trackAt(TRACK_LOW, idx)) + '</div>';
+        res += '<div style="color:' + CUSTOM_RED + ';">下轨 ' + window.formatNumber(trackAt(TRACK_LOW, idx)) + '</div>';
       }
       return res + '</div>';
     }
@@ -834,22 +814,16 @@ window.addEventListener('themeChanged', () => { if (chart) renderChart(); if (pr
         type: 'category',
         data: allMonths,
         boundaryGap: true,
-        splitLine: { show: false },
-        axisLabel: {
+        ...window.axX(theme, {
           formatter: function (v) { return String(v).slice(0, 4); },
           // 只在每年 1 月的刻度出年份，避免 interval:auto 产生“2005 2005 2006”重复标签
           interval: function (i, v) { return String(v).slice(5) === '01'; },
-          hideOverlap: true,
-          color: theme.text
-        },
-        axisLine: { lineStyle: { color: theme.axis } },
-        axisTick: { show: false }
+          hideOverlap: true
+        })
       },
       yAxis: {
         type: 'value', min: yMin, max: yMax,
-        splitLine: { lineStyle: { type: 'dashed', color: theme.grid } },
-        axisLabel: { color: theme.text },
-        axisLine: { show: false }, axisTick: { show: false }
+        ...window.axY(theme, {}, { type: 'dashed' })
       },
       dataZoom: window.buildDataZoom(
         { xAxisIndex: 0, start: zoomStart, end: 100, minValueSpan: 3 },
@@ -866,8 +840,8 @@ window.addEventListener('themeChanged', () => { if (chart) renderChart(); if (pr
         {
           name: '推演K线', type: 'candlestick', data: forecastSeries, barMaxWidth: 10,
           itemStyle: {
-            color:  alpha(CUSTOM_RED, 0.35),
-            color0: alpha(CUSTOM_GREEN, 0.35),
+            color:  window.rgba(CUSTOM_RED, 0.35),
+            color0: window.rgba(CUSTOM_GREEN, 0.35),
             borderColor: CUSTOM_RED, borderColor0: CUSTOM_GREEN, borderWidth: 1
           }
         },
@@ -886,12 +860,8 @@ window.addEventListener('themeChanged', () => { if (chart) renderChart(); if (pr
     myChart.setOption(option, true);
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', render);
-  } else {
-    render();
-  }
-  window.addEventListener('themeChanged', render);
+  onReady(render);
+  onTheme(render);
   window.addEventListener('resize', window.debounce(function () {
     if (myChart) myChart.resize();
   }, 200));

@@ -828,7 +828,7 @@ window.__ETF_GROUPS__ = [
       });
     });
   }
-  window.addEventListener("themeChanged", () => requestAnimationFrame(applyChartTheme));
+  onTheme(applyChartTheme);
 
   modeBtns.forEach((btn) => {
     btn.addEventListener("click", () => {

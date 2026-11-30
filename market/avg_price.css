@@ -7,6 +7,17 @@
 
 header h1 { color: var(--text); }
 
+/* 「待补」小标签：挂在标题右侧，替代原先画在图里的角标 */
+.pending-chip {
+  font-size: 11px; font-weight: 600; line-height: 1.5;
+  color: var(--warn, #fbbf24);
+  background: rgba(245, 158, 11, .14);
+  border: 1px solid rgba(245, 158, 11, .45);
+  border-radius: 4px; padding: 2px 8px; margin-bottom: 3px;
+  align-self: center; white-space: nowrap;
+}
+.theme-light .pending-chip { color: #b45309; }
+
 .kpi-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 12px; }
 
 .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
@@ -79,7 +90,7 @@ td.down { color: #10b981; }
    移动端适配
    ========================================================= */
 @media (max-width: 768px) {
-  header { justify-content: center; margin-bottom: 12px; }
+  header { justify-content: flex-start; align-items: center; gap: 8px; margin-bottom: 12px; }
   .kpi-row { grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px; }
   .kpi-label { font-size: 10px; margin-bottom: 2px; gap: 2px; }
   .kpi-date { display: none; }

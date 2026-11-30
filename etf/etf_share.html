@@ -10,7 +10,7 @@
 <script src="../common/lightweight-charts.standalone.production.js" defer></script>
 
 <!-- 公共框架样式（必须最先） -->
-<script>(function(){var t='dark';try{var s=localStorage.getItem('site-theme');t=(s==='light'||s==='dark')?s:((new Date().getHours()>=9&&new Date().getHours()<19)?'light':'dark')}catch(e){}document.documentElement.classList.add('theme-'+t);document.documentElement.style.colorScheme=t==='light'?'light':'dark'})();</script>
+<script>(function(){var t='dark';try{var s=localStorage.getItem('site-theme');t=(s==='light'||s==='dark')?s:((new Date().getHours()>=7&&new Date().getHours()<19)?'light':'dark')}catch(e){}document.documentElement.classList.add('theme-'+t);document.documentElement.style.colorScheme=t==='light'?'light':'dark'})();</script>
 <link rel="stylesheet" href="../common/common.css">
 <!-- 本页样式 -->
 <link rel="stylesheet" href="etf_share.css">
@@ -66,7 +66,7 @@
 
         <div class="charts-grid" id="charts-grid"></div>
 
-        <footer>数据来源: 上交所 / 深交所 · 份额为场内份额，单位为亿份 · 份额 T 日晚发布（上交所约 20:00、深交所最晚），页面 T+1 早上 08:06 统一补齐到 T 日</footer>
+        <footer>数据来源: 上交所 / 深交所 · 份额为场内份额，单位为亿份</footer>
       </div>
     </main>
   </div>
