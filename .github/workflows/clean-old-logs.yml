@@ -21,18 +21,14 @@ jobs:
           # 获取 7 天前的 ISO 8601 标准时间（例如：2026-11-08T02:00:21Z）
           CUTOFF_TIME=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
           echo "开始清理早于 $CUTOFF_TIME 的记录..."
-          
+
           # 使用 GitHub API 直接查询并进行时间过滤
-          # 注意：使用 %3C 代替 <（防止被 Shell 误解析），--paginate 确保突破 1000 条限制拉取全部旧记录
-          # 使用 jq 精确筛选需要清理的工作流名称（注意 pages 工作流 API 返回的是带横杠的名称）
-          echo "正在获取并筛选旧记录..."
-          RUN_IDS=$(gh api "repos/$GH_REPO/actions/runs?created=%3C${CUTOFF_TIME}" --paginate --jq '
-            .workflow_runs[] | 
-            select(
-              .name == "Auto Update Market Data and Notify" or 
-              .name == "pages-build-deployment" or 
-              .name == "Cleanup Old Logs"
-            ) | 
+          # 注意：使用 %3C 代替 <（防止被 Shell 误解析），per_page=100 + --paginate 确保拉取全部旧记录
+          # 不按工作流名称筛选：pages 运行的 name 是「pages build and deployment」（带空格），
+          # 按 "pages-build-deployment" 匹配永远失败，导致 Pages 记录一直留着；这里只按时间清
+          echo "正在获取早于 cutoff 的全部运行记录..."
+          RUN_IDS=$(gh api "repos/$GH_REPO/actions/runs?created=%3C${CUTOFF_TIME}&per_page=100" --paginate --jq '
+            .workflow_runs[] |
             .id
           ')
 
@@ -44,14 +40,18 @@ jobs:
 
           # 开始循环执行删除
           echo "找到待删除的运行记录，开始执行清理..."
+          DELETED=0
+          FAILED=0
           for RUN_ID in $RUN_IDS; do
             echo "正在删除 Run ID: $RUN_ID"
-            # 调用 API 删除，如果失败会在日志中打印报错信息
-            if gh api -X DELETE "repos/$GH_REPO/actions/runs/$RUN_ID"; then
+            # 调用 API 删除；失败时把 API 的报错正文打到日志里（否则只看到一个 ❌ 不知道原因）
+            if OUT=$(gh api -X DELETE "repos/$GH_REPO/actions/runs/$RUN_ID" 2>&1); then
               echo "✅ 成功删除 $RUN_ID"
+              DELETED=$((DELETED + 1))
             else
-              echo "❌ 删除失败 $RUN_ID"
+              echo "❌ 删除失败 $RUN_ID: $OUT"
+              FAILED=$((FAILED + 1))
             fi
           done
-          
-          echo "🎉 所有清理任务完成！"
+
+          echo "🎉 清理完成：成功 $DELETED 条，失败 $FAILED 条"
