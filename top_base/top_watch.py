@@ -4,19 +4,18 @@ top_watch.py —— 牛顶监测统一取数与派生脚本（合并原 fetch_fl
 
 包含两个模块：
   1. 增量资金（window.FLOW_DATA）：M1 同比、月开户、四轮顶部资金转向参照。
-     月度闸门（AMC_MONTHLY=1 或 --fetch）才联网抓 akshare；非月度只保留已有历史、
-     用内置种子补缺，不清空接口历史。开户接口仅更新到 2023-08，2025-01 起为人工复核种子。
+     这两条序列是就地维护的小字典：跑批只读 top_watch_data.js 里的现值、原样写回，
+     不联网也不覆盖；官方公布后手动加一行即可（写法见 build_flow 的说明）。
   2. 均价派生（window.DERIVED_DATA）：读 market/market_data.js 日频均价，
      聚合月线 OHLC，派生 MA6 / MA12 / BIAS12 / 滚动 75% 门槛阶梯 / 六轮均价顶；本模块不联网。
      【修复】这里原来指向 market/data/market_data.js（多了一层 data/），实际文件在 market/ 下，
      路径错了就 SystemExit，等于这一页永远不更新。
 
 两份数据统一写入同目录 top_watch_data.js。
-公共工具（交易日历 / JS 读写 / 退避重试）见 common 包。
+公共工具（交易日历 / JS 读写）见 common 包。
 """
 import datetime
 import os
-import re
 import sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -31,33 +30,6 @@ DATA_FILE = os.path.join(BASE_DIR, "top_watch_data.js")
 MARKET_JS = os.path.join(ROOT_DIR, "market", "market_data.js")
 # 兼容旧路径：万一以后有人把文件挪回 market/data/，这里还能兜住一次
 LEGACY_MARKET_JS = os.path.join(ROOT_DIR, "market", "data", "market_data.js")
-
-# ---- 种子：接口缺口月份的人工复核值（只比转向时点，绝对值口径见页面备注） ----
-# M1 同比 %，2024-01 起（实抓成功的月份会被覆盖）
-SEED_M1 = {
-    "2024-01": 3.3, "2024-02": 2.6, "2024-03": 2.3, "2024-04": 0.6,
-    "2024-05": -0.8, "2024-06": -1.7, "2024-07": -2.6, "2024-08": -3.0,
-    "2024-09": -3.3, "2024-10": -2.3, "2024-11": -0.7, "2024-12": 1.2,
-    "2025-01": 0.4, "2025-02": 0.1, "2025-03": 1.6, "2025-04": 1.5,
-    "2025-05": 2.3, "2025-06": 4.6, "2025-07": 5.6, "2025-08": 6.0,
-    "2025-09": 7.2, "2025-10": 6.2, "2025-11": 4.9, "2025-12": 3.8,
-    "2026-01": 4.9, "2026-02": 5.9, "2026-03": 5.1, "2026-04": 5.0,
-    "2026-05": 5.5, "2026-06": 4.0, "2026-07": 4.0, "2026-08": 4.1,
-    "2026-09": 3.2, "2026-10": 4.4,
-}
-
-# 月开户（万户），2025-01 起（接口仅更新到 2023-08，此后为人工复核值）
-# 口径：后续统一采用沪市 A 股新开户；2007 新增开户数、2015 新增 A 股账户两套旧口径不再更新。
-SEED_ACCOUNTS = {
-    "2025-01": 157.00, "2025-02": 283.59, "2025-03": 306.55, "2025-04": 192.44,
-    "2025-05": 155.56, "2025-06": 164.64, "2025-07": 196.36, "2025-08": 265.03,
-    "2025-09": 293.72, "2025-10": 230.99, "2025-11": 238.14, "2025-12": 259.67,
-    "2026-01": 491.58, "2026-02": 252.30, "2026-03": 460.14, "2026-04": 249.13,
-    "2026-05": 276.53, "2026-06": 286.46, "2026-07": 265.54, "2026-08": 239.73,
-    "2026-09": 191.19, "2026-10": 150.06, "2026-11": 201.28,
-}
-# 2026-11 开户 201.28 万户：上交所 12-02 19:04 发布（环比 +34.13%、同比 -15.48%），
-# 接口侧（akshare 开户接口）停在 2023-08，必须人工录入；M1 11 月数据央行尚未发布，等 12 月中旬。
 
 # 四轮顶部参照（顶月对齐均价顶；2007/2015 资金值为种子，其余由序列回推）
 REF_TOPS = [
@@ -87,43 +59,6 @@ def ym_index(ym):
     return int(y) * 12 + int(m)
 
 
-def parse_cn_month(s):
-    mm = re.match(r"(\d{4})\s*年\s*(\d{1,2})", str(s))
-    return f"{mm.group(1)}-{int(mm.group(2)):02}" if mm else None
-
-
-def _month_map(fetch_df, key_col, val_col, label, digits, key=None):
-    """把“月度接口”的 DataFrame 收成 {月份: 数值}。
-
-    M1 同比、新增开户数原来各抄一份同样的循环，只剩“列名 / 取月方式 / 小数位”不同，
-    合到这里：key 为 None 时按 parse_cn_month 解析中文月份，否则用 key(r) 自己取。
-    """
-    out = {}
-
-    def _go():
-        df = fetch_df()
-        for _, r in df.iterrows():
-            ym = parse_cn_month(r[key_col]) if key is None else key(r)
-            v = r[val_col]
-            if ym and v == v:          # v == v 用来挡 NaN
-                out[ym] = round(float(v), digits)
-        return True
-
-    common.with_retry(_go, times=2, delay=1.0, label=label)
-    return out
-
-
-def fetch_m1():
-    import akshare as ak
-    return _month_map(ak.macro_china_money_supply_em, "月份", "货币(M1)-同比增长", "M1", 1)
-
-
-def fetch_accounts():
-    import akshare as ak
-    return _month_map(ak.stock_account_statistics_em, "数据日期", "新增投资者-数量", "开户", 2,
-                      key=lambda r: str(r["数据日期"])[:7])
-
-
 def local_peak(series, top, window=WINDOW_MONTHS):
     """返回顶部前 window 个月内的局部峰值 (月份, 数值, 领先月数)；无数据返回 None。"""
     ti = ym_index(top)
@@ -137,23 +72,18 @@ def local_peak(series, top, window=WINDOW_MONTHS):
     return {"peak": best_ym, "value": round(float(best_v), 2), "lead": ti - ym_index(best_ym)}
 
 
-def build_flow(monthly):
-    m1, accounts = {}, {}
+def build_flow():
+    """M1 同比 / 月开户：就地维护的小字典，跑批只读现值、原样写回，不联网也不覆盖。
 
-    if monthly:
-        m1 = fetch_m1()
-        accounts = fetch_accounts()
-    else:
-        # 非月度闸门：保留已有历史序列，只用种子补缺，不丢接口历史
-        prev = common.read_js_json(DATA_FILE, "FLOW_DATA", default={})
-        m1 = dict(prev.get("m1", {}))
-        accounts = dict(prev.get("accounts", {}))
+    官方数据出来后，直接在 top_watch_data.js 里给 "m1"（单位 %）或 "accounts"（单位 万户）
+    加一行，例： "2026-11": 4.6, ；下次跑批会带上它，只重算下面的 rounds_ref。
+    """
+    prev = common.read_js_json(DATA_FILE, "FLOW_DATA", default={})
+    m1 = dict(prev.get("m1", {}))
+    accounts = dict(prev.get("accounts", {}))
 
-    # 种子只补缺口，不覆盖实抓月份
-    for k, v in SEED_M1.items():
-        m1.setdefault(k, v)
-    for k, v in SEED_ACCOUNTS.items():
-        accounts.setdefault(k, v)
+    if not m1 or not accounts:
+        print("[警告] top_watch_data.js 里缺 m1 / accounts 历史，资金两轨会空着，需手工补字典")
 
     rounds_ref = []
     for row in REF_TOPS:
@@ -320,9 +250,7 @@ def write_merged(flow_payload, derived_payload):
 
 
 def main():
-    monthly = os.environ.get("AMC_MONTHLY") == "1" or "--fetch" in sys.argv
-
-    flow_payload = build_flow(monthly)
+    flow_payload = build_flow()
     derived_payload = build_derived()
     write_merged(flow_payload, derived_payload)
 
