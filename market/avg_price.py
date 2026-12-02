@@ -240,7 +240,7 @@ def run_once():
             # 情况 1：均价抓到了，总市值没抓到
             if avg_close is not None and avg_close > 0 and len(existing_keys) >= 1:
                 last_day = existing_keys[-1]
-                last_record = data["share"][last_day] if False else data["ashare"][last_day]
+                last_record = data["ashare"][last_day]
 
                 # 用真实的今日均价与昨日均价计算涨跌幅
                 price_chg = (avg_close / last_record["price"]) - 1
