@@ -7,7 +7,7 @@ top_watch.py —— 牛顶监测统一取数与派生脚本（合并原 fetch_fl
      月度闸门（AMC_MONTHLY=1 或 --fetch）才联网抓 akshare；非月度只保留已有历史、
      用内置种子补缺，不清空接口历史。开户接口仅更新到 2023-08，2025-01 起为人工复核种子。
   2. 均价派生（window.DERIVED_DATA）：读 market/market_data.js 日频均价，
-     聚合月线 OHLC，派生 MA6 / MA12 / BIAS12 / 滚动 75% 门槛阶樯 / 六轮均价顶；本模块不联网。
+     聚合月线 OHLC，派生 MA6 / MA12 / BIAS12 / 滚动 75% 门槛阶梯 / 六轮均价顶；本模块不联网。
      【修复】这里原来指向 market/data/market_data.js（多了一层 data/），实际文件在 market/ 下，
      路径错了就 SystemExit，等于这一页永远不更新。
 
@@ -259,7 +259,7 @@ def build_derived():
         })
         peaks.append({"tag": pm[:4], "month": pm, "high": m["high"], "close": m["close"]})
 
-    # 75% 门槛阶樯：上一轮顶（月内最高）×0.75，顶与顶之间保持不变
+    # 75% 门槛阶梯：上一轮顶（月内最高）×0.75，顶与顶之间保持不变
     gate = [None] * len(months)
     pk_idx = [idx[p["month"]] for p in peaks]
     for j in range(1, len(peaks)):
