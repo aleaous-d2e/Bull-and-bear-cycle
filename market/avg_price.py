@@ -218,6 +218,14 @@ def run_once():
 
         # ---------- 【修复逻辑】精细化容错处理 ----------
         if ashare_total is None or ashare_total <= 0 or avg_close is None or avg_close <= 0:
+            # 【修复】兜底只用于「这一天还没有真值」的情况：已经有真实记录的日期，
+            # 本次抓取失败必须原样保留，绝不能用推算值把真值覆盖掉
+            # （12-01 总市值 1,166,332 被重跑覆盖成推算的 1,201,245 就是这么来的）。
+            old = data.get("ashare", {}).get(date_str)
+            if old is not None and not old.get("is_mock"):
+                print(f"⚠️ [保留] {date_str} 已有真实数据，本次抓取失败不回退覆盖")
+                continue
+
             # 【修复】默认不写推算值：源数据没发布就跳过这一天，下一次运行会重新补抓。
             # 这样页面宁可停在上一交易日（前端会标「T-1日」），也不会出现假数据。
             if not ALLOW_MOCK:
@@ -328,4 +336,3 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
