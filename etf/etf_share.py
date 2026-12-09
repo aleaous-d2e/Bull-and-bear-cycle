@@ -23,6 +23,7 @@ meta 格式：{ "159516": {"name": "半导体设备ETF国泰"}, ... }
 交易日历、JS 读写等公共部分见 common 包（common/__init__.py）。
 """
 import akshare as ak
+import warnings
 import pandas as pd
 import requests
 import json
@@ -33,11 +34,12 @@ import sys
 import time
 from datetime import date, timedelta
 
+
 # 直接跑 etf/etf_share.py 时，sys.path[0] 只有 etf/，项目根不在里面，
 # 于是 import common 找不到项目根下的 common/ 包（IDE 里靠 PYTHONPATH 才碰巧能找到）。
 # 这里显式把项目根插到最前面，不依赖 IDE 配置、也不依赖从哪个目录启动。
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
+warnings.filterwarnings("ignore", message="Workbook contains no default style")
 import common
 
 # ============================================================
