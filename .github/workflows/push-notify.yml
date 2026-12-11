@@ -35,6 +35,8 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         env:
           ZZSHARE_TOKEN: ${{ secrets.ZZSHARE_TOKEN }}
+          # 池审查告警（新进/淘汰/失败/审查过期）走同一个企微机器人；未配则只打日志
+          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
         run: |
           pip install requests pandas zzshare akshare
           python common/central_control.py

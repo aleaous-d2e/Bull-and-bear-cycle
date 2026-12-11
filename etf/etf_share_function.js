@@ -6,18 +6,20 @@ window.__ETF_SHARE_DATA__ = {
 
 /* ================= 分组定义 ================= */
 window.__ETF_GROUPS__ = [
-  { "name": "科创板50",         "codes": ["588080","588000"],           "category": "broad" },
+  { "name": "科创板50",         "codes": ["588080","588000","588050"],           "category": "broad" },
   { "name": "沪深300",  "codes": ["510300", "510310","159919","510330"], "category": "broad" },
-  { "name": "创业系列/上证50",           "codes": ["159915", "159952","159949","510050"], "category": "broad" },
+  { "name": "创业系列",           "codes": ["159915", "159952","159949","159977"], "category": "broad" },
   { "name": "中证500",          "codes": ["510500","159922",'512500'],"category": "broad" },
-  { "name": "中证系列",          "codes": ["512100","563300"],"category": "broad" },
+  { "name": "中证1000",          "codes": ["512100","560010"],"category": "broad" },
+  { "name": "上证50/中证800/中证2000",          "codes": ["510050","515800","563300"],"category": "broad" },
   { "name": "🆕 待观察", "codes": [], "category": "sector" },
-  { "name": "AI硬件", "codes": ["159516","515880"], "category": "sector" },
-  { "name": "AI应用",       "codes": ["159852","159869","513330"], "category": "sector" },
+  { "name": "半导体", "codes": ["588170","588710","159558","159516"], "category": "sector" },
+  { "name": "通信/芯片", "codes": ["515880","588200"], "category": "sector" },
+  { "name": "AI应用",       "codes": ["159852","513330","513180"], "category": "sector" },
   { "name": "机器人/AI/军工龙头",     "codes": ["562500","159819","512710"], "category": "sector" },
   { "name": "医疗/创新药",     "codes": ["159992","512170"], "category": "sector" },
-  { "name": "电相关",       "codes": ["159611","159326","159755","159870"], "category": "sector" },
-  { "name": "消费",   "codes": ["159865","159732","512690"], "category": "sector" },
+  { "name": "化工",       "codes": ["159870"], "category": "sector" },
+  { "name": "消费",   "codes": ["159865","512690"], "category": "sector" },
   { "name": "有色金属/黄金",   "codes": ["512400","518880"], "category": "sector" },
   { "name": "券商/银行/红利低波",       "codes": ["512000","512800","512890"], "category": "sector" },
 ];
@@ -334,6 +336,7 @@ window.__ETF_GROUPS__ = [
         changeWeek:    diffOverDays(pts, 7),
         changeMonth:   diffOverDays(pts, 30),
         changeQuarter: diffOverDays(pts, 90),
+        changeYear:    diffOverDays(pts, 365),
       });
     });
 
@@ -353,8 +356,8 @@ window.__ETF_GROUPS__ = [
       }
     });
 
-    // 直接取前五名
-    const displayItems = items.slice(0, 5);
+    // 直接取前七名
+    const displayItems = items.slice(0, 7);
 
     // 排序表头图标辅助函数
     const getSortIcon = (key) => {
@@ -366,13 +369,13 @@ window.__ETF_GROUPS__ = [
     board.innerHTML = `
       <div class="ab-title">
         ${category === "broad" ? "宽基" : "行业"}份额变化排行
-        <span class="ab-sub">（点击表头排序 · 前5名）</span>
+        <span class="ab-sub">（点击表头排序 · 前7名）</span>
       </div>
       <table>
-        <!-- 【修复】给 7 列固定宽度：名称列吃剩余宽度并省略号显示，数字列固定且右对齐，窄屏不再互相压字 -->
+        <!-- 【修复】给 8 列固定宽度：名称列吃剩余宽度并省略号显示，数字列固定且右对齐，窄屏不再互相压字 -->
         <colgroup>
           <col style="width:30px"><col style="width:62px"><col><col style="width:66px">
-          <col style="width:70px"><col style="width:70px"><col style="width:70px">
+          <col style="width:70px"><col style="width:70px"><col style="width:70px"><col style="width:70px">
         </colgroup>
         <thead>
           <tr>
@@ -380,6 +383,7 @@ window.__ETF_GROUPS__ = [
             <th>代码</th>
             <th>名称</th>
             <th class="sortable ${getSortClass('value')}" data-sort="value" style="text-align:right">份额(亿) ${getSortIcon('value')}</th>
+            <th class="sortable ${getSortClass('changeYear')}" data-sort="changeYear" style="text-align:right">近一年 ${getSortIcon('changeYear')}</th>
             <th class="sortable ${getSortClass('changeQuarter')}" data-sort="changeQuarter" style="text-align:right">近三月 ${getSortIcon('changeQuarter')}</th>
             <th class="sortable ${getSortClass('changeMonth')}" data-sort="changeMonth" style="text-align:right">近一月 ${getSortIcon('changeMonth')}</th>
             <th class="sortable ${getSortClass('changeWeek')}" data-sort="changeWeek" style="text-align:right">近一周 ${getSortIcon('changeWeek')}</th>
@@ -392,6 +396,7 @@ window.__ETF_GROUPS__ = [
               <td>${item.code}</td>
               <td class="cell-name" title="${item.name}">${item.name}</td>
               ${numCell(item.value)}
+              ${diffCell(item.changeYear)}
               ${diffCell(item.changeQuarter)}
               ${diffCell(item.changeMonth)}
               ${diffCell(item.changeWeek)}

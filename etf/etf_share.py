@@ -56,7 +56,9 @@ BROAD_BASE_CODES = [
     # 创业/上证50
     "159915", "159952","159949","510050",
     # 中证1000 中证2000
-    "512100", "563300"
+    "512100", "563300",
+    # 汇金名单里的二线宽基（2026-12-11 补）
+    "560010", "515800", "588050", "159977",
 ]
 
 # 新上市 ETF 待观察列表：只抓当日份额，不抓历史。
@@ -118,6 +120,27 @@ MIN_TURNOVER_YI = 1.0
 
 # 目前只自动追踪行业主题类，宽基排除
 REMOVE_BROAD_CATEGORIES = {"宽基"}
+
+# ---- 月度池审查参数（2026-12 起：只增不减 + 增量入池 + 连续未进前3淘汰）----
+# 增量入池：近 DELTA_LOOKBACK_DAYS 天份额绝对增量 >= 该值（亿份）才纳入候选。
+# 用绝对增量而不是百分比，避免迷你基金几亿份的波动把池子冲乱。
+ABS_DELTA_YI = float(os.getenv("AMC_SECTOR_ABS_DELTA", "50"))
+DELTA_LOOKBACK_DAYS = int(os.getenv("AMC_SECTOR_DELTA_DAYS", "90"))
+# 淘汰：连续 N 次审查都进不了组内份额前 3 才移出（默认 5 次，约半年）
+DROP_STREAK = max(1, int(os.getenv("AMC_SECTOR_DROP_STREAK", "5")))
+# 审查结果超过该天数未更新 → 视为过期，跑批时告警
+REVIEW_STALE_DAYS = max(7, int(os.getenv("AMC_SECTOR_STALE_DAYS", "35")))
+# 组内份额排名前几算“有存在感”（未进前 N 记一次 miss）
+KEEP_TOP_N = 3
+
+# 黑名单：明确不想再跟的代码，逗号分隔（默认剔掉地产）
+BLOCK_CODES = {c.strip() for c in
+               (os.getenv("AMC_SECTOR_BLOCK") or "512200").replace("，", ",").split(",")
+               if c.strip()}
+
+# 份额硬门槛（亿份）：入口①（每组第1）和池内存量都按这条卡；
+# 存量跌破该值 → 直接移出（前端 + 数据一起清掉）并告警。
+MIN_SHARE_TOP_YI = float(os.getenv("AMC_SECTOR_MIN_SHARE", "100"))
 
 
 # ============================================================
@@ -231,7 +254,10 @@ THEME_RULES = [
     # 科技与泛科技
     ("人工智能", ["人工智能", "AI", "智能"]),
     ("机器人", ["机器人"]),
-    ("半导体/芯片", ["半导体", "芯片", "集成电路", "机床", "机械", "工业母机", "工程"]),
+    # 芯片与半导体必须分开：跟踪指数不同（芯片=中证芯片/科创芯片，
+    # 半导体=科创板半导体/半导体设备），合成一组会让审查只留一只、把另一只挤掉。
+    ("芯片", ["芯片", "集成电路"]),
+    ("半导体", ["半导体", "机床", "机械", "工业母机", "工程"]),
     ("电子/TMT", ["电子", "TMT", "信息技术"]),
 
     # 医药与农业
@@ -270,15 +296,17 @@ THEME_RULES = [
 ]
 
 
-def fetch_sse_snapshot():
+def fetch_sse_snapshot(date_str: str | None = None):
     """
     获取上交所全量份额快照（合并扩位简称）。
-    由于 akshare 返回的是截断短名（如“科200GT”），所以直接请求官方接口。
+
+    date_str：YYYYMMDD。传了就取「该交易日」的份额，只用于算增量，
+              走的是带 STAT_DATE 的同一接口，名称只能是截断短名；
+              不传则取最新快照，并补一层官方扩位简称（页面展示用）。
     1. 先获取全量份额表。
-    2. 再获取对应的扩位简称（如“科创芯片设计ETF广发”）。
+    2. 再获取对应的扩位简称（如“科创芯片设计ETF广发”）。仅最新快照可用。
     3. 根据“基金代码”将两者合并。
 
-    注意：该接口返回的是最新快照，不接受日期参数。
     TOT_VOL 字段单位是“万份”，除以 10000 换算为“亿份”。
     """
     headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://www.sse.com.cn/"}
@@ -286,11 +314,21 @@ def fetch_sse_snapshot():
     # 1. 请求官方份额接口
     params_share = {"sqlId": "COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L",
                     "isPagination": "true", "pageHelp.pageSize": "5000"}
+    if date_str:
+        params_share["STAT_DATE"] = date_str
     resp = requests.get("https://query.sse.com.cn/commonQuery.do",
                         params=params_share, headers=headers)
     df_share = pd.DataFrame(resp.json().get("result", []))
-    df_share = df_share[["SEC_CODE", "TOT_VOL"]].rename(
+    if df_share.empty:
+        return pd.DataFrame(columns=["基金代码", "场内简称", "份额_亿份"])
+    df_share = df_share[["SEC_CODE", "SEC_NAME", "TOT_VOL"]].rename(
         columns={"SEC_CODE": "基金代码", "TOT_VOL": "份额_原始"})
+
+    if date_str:
+        # 历史快照：接口不返回扩位简称，用截断短名占位（只用于算增量）
+        df_share = df_share.rename(columns={"SEC_NAME": "场内简称"})
+        df_share["份额_亿份"] = pd.to_numeric(df_share["份额_原始"], errors="coerce") / 10000
+        return df_share[["基金代码", "场内简称", "份额_亿份"]]
 
     # 2. 请求官方扩位简称接口（由于代码过多，每 100 只基金打包请求一次）
     codes = df_share["基金代码"].tolist()
@@ -414,69 +452,167 @@ def classify(name):
     return "其他"
 
 
-def run_review(snapshot_date: date) -> dict[str, str]:
-    """阶段 1：审查 ETF 池，返回筛出的行业主题 {code: name} 映射。"""
+def fetch_full_snapshot(d: date) -> pd.DataFrame:
+    """某一交易日的沪深合并全量份额快照（只用于算增量，不保证名称是扩位简称）。"""
+    frames = [x for x in (fetch_sse_snapshot(d.strftime("%Y%m%d")), fetch_szse_snapshot(d))
+              if x is not None and not x.empty]
+    if not frames:
+        return pd.DataFrame(columns=["基金代码", "场内简称", "份额_亿份"])
+    df = pd.concat(frames, ignore_index=True)
+    df["基金代码"] = df["基金代码"].astype(str).str.strip()
+    return df.dropna(subset=["场内简称"]).copy()
+
+
+def notify_wecom(title: str, lines: list[str]):
+    """池审查相关告警：先打日志，配了 WECOM_WEBHOOK 再推企微。"""
+    print(f"⚠️ [告警] {title}：" + "；".join(lines))
+    hook = (os.getenv("WECOM_WEBHOOK") or "").strip()
+    if not hook:
+        return
+    try:
+        content = f"⚠️ **{title}**\n" + "\n".join(f"> {x}" for x in lines)
+        requests.post(hook, json={"msgtype": "markdown", "markdown": {"content": content}},
+                      timeout=10)
+    except Exception as e:
+        print(f"   （企微推送失败：{type(e).__name__}: {e}）")
+
+
+def run_review(snapshot_date: date) -> tuple[dict[str, str], dict[str, str], dict]:
+    """阶段 1：审查 ETF 池。
+
+    2026-12 改版规则（只增不减 + 增量入池 + 连续未进前3淘汰）：
+      · 入口①：每组份额第 1，且份额 ≥ MIN_SHARE_TOP_YI；
+      · 入口②：每组「近 DELTA_LOOKBACK_DAYS 天绝对增量」第 1，且增量 >= ABS_DELTA_YI；
+      · 存量硬门槛：份额跌破 MIN_SHARE_TOP_YI → 直接移出（前端 + 数据一起清），并告警；
+      · 已在池的成员默认保留，唯一出口是连续 DROP_STREAK 次审查都掉出组内份额前 KEEP_TOP_N；
+      · 新进候选（不在旧池）直接转正入池，记入 review_state.added 并推企微；
+      · 手工 WATCH_CODES 仍为人工待观察，不被自动转正。
+
+    返回 (正式池 {code: name}, 待观察 {code: name}, 审查状态 dict)。
+    """
     print("=" * 60)
     print(f"阶段 1：审查 ETF 池（快照日 {snapshot_date}）")
+    print(f"规则：只增不减 · 每组份额第1 ＋ 近{DELTA_LOOKBACK_DAYS}天增量≥{ABS_DELTA_YI:g}亿份的第1"
+          f" · 连续{DROP_STREAK}次未进前{KEEP_TOP_N}才淘汰")
     print("=" * 60)
 
-    # 【步骤 1】：抓取并合并沪深数据
-    print("1. 抓取并合并沪深数据...")
-    df = pd.concat([fetch_sse_snapshot(), fetch_szse_snapshot(snapshot_date)],
-                   ignore_index=True)
-    # 确保基金代码干净无空格
-    df["基金代码"] = df["基金代码"].astype(str).str.strip()
-    # 丢弃简称为空的行，避免后续分类误判
-    df = df.dropna(subset=["场内简称"]).copy()
+    # ---- 旧状态：连续未进前 N 计数 / 待观察名单 / 上次审查日期 ----
+    existing = load_existing_js(SECTOR_JS)
+    prev_state = existing.get("review_state") if isinstance(existing.get("review_state"), dict) else {}
+    streak = {str(k): int(v) for k, v in (prev_state.get("streak") or {}).items()}
+    # 同一天重复跑审查不许把 streak 越加越多：只有跨审查日才 +1
+    same_day = str(prev_state.get("date") or "") == snapshot_date.strftime("%Y-%m-%d")
+    watch_prev = dict(prev_state.get("watch") or {})
+    old_pool = {c: (m.get("name") if isinstance(m, dict) else "")
+                for c, m in (existing.get("meta") or {}).items() if c not in watch_prev}
 
-    # 【步骤 2】：一键过滤（先把垃圾和规模小的踢掉）
+    # 【步骤 1】当日 + 对比期快照
+    print("1. 抓取当日与对比期快照...")
+    df_now = fetch_full_snapshot(snapshot_date)
+    win = common.get_trade_dates(snapshot_date - timedelta(days=DELTA_LOOKBACK_DAYS),
+                                 snapshot_date - timedelta(days=1))
+    base_date = win[0] if win else snapshot_date - timedelta(days=DELTA_LOOKBACK_DAYS)
+    df_base = fetch_full_snapshot(base_date)
+    print(f"   当日 {len(df_now)} 条，对比期 {base_date} {len(df_base)} 条")
+
+    # 【步骤 2】基础过滤（垃圾词 + 迷你基金）
     print(f"2. 基础过滤（剔除干扰词 + 份额 > {MIN_SHARES_YI}亿）...")
-    # 条件 A：不包含 货币/债/短融 等字眼
-    # 条件 B：份额 > MIN_SHARES_YI 亿
-    mask = ~df["场内简称"].str.contains(EXCLUDE_KEYWORDS, na=False) & (df["份额_亿份"] > MIN_SHARES_YI)
-    df = df[mask].copy()
+    mask = ~df_now["场内简称"].str.contains(EXCLUDE_KEYWORDS, na=False) & (df_now["份额_亿份"] > MIN_SHARES_YI)
+    df = df_now[mask].copy()
 
-    # 【步骤 3】：行业分类
+    # 【步骤 3】行业分类
     print("3. 进行行业分类...")
     df["跟踪指数"] = df["场内简称"].apply(classify)
 
-    # 【步骤 4】：剔除宽基类基金
+    # 【步骤 4】剔除宽基
     print(f"4. 剔除宽基类基金（共 {len(REMOVE_BROAD_CATEGORIES)} 个分类）...")
     before = len(df)
     df = df[~df["跟踪指数"].isin(REMOVE_BROAD_CATEGORIES)].copy()
-    after = len(df)
-    print(f"   剔除 {before - after} 条宽基标的，剩余 {after} 条")
+    print(f"   剔除 {before - len(df)} 条宽基标的，剩余 {len(df)} 条")
 
-    # 【步骤 5】：组内截断（宽基已在步骤 4 剔除，各组统一取前 1）
-    print("5. 组内截断（宽基已剔除，各组统一取前1）...")
-    # 计算每只基金在其分类内按份额降序的排名（method="first" 保证同份额也有唯一排名）
-    df["组内排名"] = df.groupby("跟踪指数")["份额_亿份"].rank(method="first", ascending=False)
-    # 保留每组第 1 名
-    df = df[df["组内排名"] <= 1].copy()
-    print(f"   截断后剩余 {len(df)} 条（每组 1 只）")
+    # 【步骤 5】增量：对比期没有该代码（新上市）→ 记 0，不参与增量入口
+    base_map = {c: v for c, v in zip(df_base["基金代码"], df_base["份额_亿份"])}
+    df["增量"] = [round(v - base_map[c], 2) if c in base_map else 0.0
+                 for c, v in zip(df["基金代码"], df["份额_亿份"])]
 
-    # 【步骤 6】：成交额过滤（仅对截断后的标的，份额 < 100亿的查成交额）
-    print("6. 成交额过滤（截断后标的，份额 < 100亿的查成交额，剔除 < 1亿的）...")
-    themes_before = set(df["跟踪指数"])
-    df = filter_by_turnover(df)
-    themes_after = set(df["跟踪指数"])
-    # 提示因成交额不足被剔除后空缺的分类
-    dropped_themes = themes_before - themes_after
-    if dropped_themes:
+    # 【步骤 6】两个入口
+    print(f"6. 选取候选（每组份额第1且≥{MIN_SHARE_TOP_YI:g}亿 ＋ 每组增量第1且≥{ABS_DELTA_YI:g}亿份）...")
+    df["组内份额排名"] = df.groupby("跟踪指数")["份额_亿份"].rank(method="first", ascending=False)
+    df["组内增量排名"] = df.groupby("跟踪指数")["增量"].rank(method="first", ascending=False)
+    pick_share = df[(df["组内份额排名"] <= 1) & (df["份额_亿份"] >= MIN_SHARE_TOP_YI)]
+    pick_delta = df[(df["组内增量排名"] <= 1) & (df["增量"] >= ABS_DELTA_YI)]
+    pick = pd.concat([pick_share, pick_delta]).drop_duplicates(subset=["基金代码"])
+    print(f"   份额第1且达标：{len(pick_share)} 只；增量第1且达标：{len(pick_delta)} 只")
+
+    # 【步骤 7】成交额过滤（仅对候选里份额 < 100 亿的）
+    print("7. 成交额过滤...")
+    themes_before = set(pick["跟踪指数"])
+    pick = filter_by_turnover(pick)
+    dropped_themes = themes_before - set(pick["跟踪指数"])
+    if dropped_themes and dropped_themes != {""}:
         print(f"   因成交额不足被剔除后空缺的分类（{len(dropped_themes)} 个）：{sorted(dropped_themes)}")
 
-    # 【步骤 7】：整理并直接返回（供阶段 2 使用，不再落盘 CSV）
-    print("7. 整理筛选结果...")
-    # 按分类、份额排序，保证输出顺序稳定
-    df = df.sort_values(by=["跟踪指数", "份额_亿份"], ascending=[True, False])
-
-    result: dict[str, str] = {}
-    for _, row in df.iterrows():
+    new_candidates: dict[str, str] = {}
+    for _, row in pick.iterrows():
         nc = normalize_code(row["基金代码"])
-        if nc:
-            result[nc] = str(row["场内简称"]).strip()
-    print(f"完成！筛出 {len(result)} 只行业主题 ETF。\n")
-    return result
+        if nc and nc not in BLOCK_CODES:
+            new_candidates[nc] = str(row["场内简称"]).strip()
+
+    # 【步骤 8】只增不减 + 淘汰（连续 DROP_STREAK 次未进组内份额前 KEEP_TOP_N）
+    print("8. 合并旧池并计算淘汰...")
+    top_n = {normalize_code(c) for c in
+             df.loc[df["组内份额排名"] <= KEEP_TOP_N, "基金代码"] if normalize_code(c)}
+    now_share = {c: float(v) for c, v in zip(df_now["基金代码"], df_now["份额_亿份"])}
+
+    final: dict[str, str] = {}
+    dropped: list[tuple[str, str, int]] = []
+    pruned: list[tuple[str, str, float]] = []
+    for code, name in old_pool.items():
+        nc = normalize_code(code)
+        if not nc:
+            continue
+        if nc in BLOCK_CODES:      # 黑名单里的直接踢出，连计数都不留
+            print(f"   按黑名单移出 {nc} {name}")
+            continue
+        sh = round(now_share.get(nc, 0.0), 2)
+        if sh < MIN_SHARE_TOP_YI:
+            pruned.append((nc, name, sh))
+            continue
+        if nc in top_n:
+            streak[nc] = 0
+            final[nc] = name
+            continue
+        streak[nc] = streak.get(nc, 0) + (0 if same_day else 1)
+        if streak[nc] >= DROP_STREAK:
+            dropped.append((nc, name, streak[nc]))
+            streak.pop(nc, None)
+        else:
+            final[nc] = name
+            print(f"   保留 {nc} {name}（连续 {streak[nc]}/{DROP_STREAK} 次未进前 {KEEP_TOP_N}）")
+
+    # 候选里不在旧池的：直接转正（已过与老成员同一套过滤，含成交额门槛）
+    added: dict[str, str] = {c: n for c, n in new_candidates.items() if c not in old_pool}
+    final.update(added)
+    # 手工维护的待观察名单（WATCH_CODES）继续挂着，不自动转正
+    watch = dict(watch_prev)
+
+    state = {
+        "date": snapshot_date.strftime("%Y-%m-%d"),
+        "streak": {k: v for k, v in streak.items() if v},
+        "watch": watch,
+        "added": added,
+    }
+
+    if dropped:
+        notify_wecom("ETF 池淘汰", [f"{c} {n}（连续 {s} 次未进前 {KEEP_TOP_N}）" for c, n, s in dropped])
+    if pruned:
+        notify_wecom(f"ETF 池份额低于 {MIN_SHARE_TOP_YI:g} 亿份，已移出",
+                     [f"{c} {n}（{sh:g} 亿份）" for c, n, sh in pruned])
+    if added:
+        notify_wecom("ETF 池新进", [f"{c} {n}" for c, n in added.items()])
+    print(f"完成！正式池 {len(final)} 只（新进 {len(added)}），待观察 {len(watch)} 只，"
+          f"淘汰 {len(dropped)} 只，份额不足移出 {len(pruned)} 只。\n")
+    return final, watch, state
 
 
 # ============================================================
@@ -663,11 +799,15 @@ def save_js(path: str, var_name: str, payload: dict):
     print(f"已写入 {path}")
 
 
-def run_update(snapshot_date: date, sector_map: dict[str, str] | None = None):
+def run_update(snapshot_date: date, sector_map: dict[str, str] | None = None,
+               watch_map: dict[str, str] | None = None,
+               review_state: dict | None = None):
     """阶段 2：历史份额增量更新，输出宽基 / 行业主题两个 JS 文件。
 
     sector_map：审查日由 run_review 直接传入；非审查日传 None 时，
     从已有 SECTOR_JS 的 meta 恢复行业主题代码（等价于上次审查结果）。
+    watch_map / review_state：审查日的待观察名单与审查状态；非审查日从
+    SECTOR_JS 的 review_state 恢复，保证「待观察」不会因为跨天丢失。
     """
     print("=" * 60)
     print("阶段 2：历史份额增量更新")
@@ -679,11 +819,31 @@ def run_update(snapshot_date: date, sector_map: dict[str, str] | None = None):
     old_meta = {**(existing_broad.get("meta") or {}), **(existing_sector.get("meta") or {})}
     series = {**(existing_broad.get("series") or {}), **(existing_sector.get("series") or {})}
 
+    # 审查状态：审查日由 run_review 传入，其余日子从旧 sector js 恢复
+    prev_state = existing_sector.get("review_state")
+    if not isinstance(prev_state, dict):
+        prev_state = {}
+    if review_state is None:
+        review_state = prev_state or {"date": "", "streak": {}, "watch": {}}
+    dyn_watch = {**(prev_state.get("watch") or {}), **(watch_map or {})}
+    review_state = {**review_state, "watch": {**(review_state.get("watch") or {}), **dyn_watch}}
+
+    # 审查过期检查：每天跑批都查，而不是只在审查日查
+    rdate = str(review_state.get("date") or "")
+    if rdate:
+        try:
+            age = (END_DATE - date.fromisoformat(rdate)).days
+        except ValueError:
+            age = 0
+        if age > REVIEW_STALE_DAYS:
+            notify_wecom("ETF 池审查已过期", [f"上次审查 {rdate}，距今 {age} 天（阈值 {REVIEW_STALE_DAYS} 天）",
+                                           "本月的池审查没有生效，请检查跑批日志/AMC_REVIEW"])
+
     # 非审查日：从已有 SECTOR_JS 的 meta 恢复行业主题代码（排除待观察代码，
     # 否则 watch 代码会被当成正式代码做全量历史补齐，违反“只抓当日”的设计）
     if sector_map is None:
         sector_map = {}
-        watch_set = {nc for nc in (normalize_code(c) for c in WATCH_CODES) if nc}
+        watch_set = {nc for nc in (normalize_code(c) for c in list(WATCH_CODES) + list(dyn_watch)) if nc}
         for nc, entry in (existing_sector.get("meta") or {}).items():
             if nc in watch_set:
                 continue
@@ -693,7 +853,7 @@ def run_update(snapshot_date: date, sector_map: dict[str, str] | None = None):
     name_map = gather_codes(sector_map)
     target_codes = list(name_map.keys())
     print(f"\n共 {len(target_codes)} 只正式 ETF。")
-    print(f"待观察 ETF：{WATCH_CODES or '（无）'}")
+    print(f"待观察 ETF：{list(dyn_watch) or '（无）'}")
 
     # 获取两套交易日历（宽基 6 年，行业主题 3 年）
     broad_trade_dates = common.get_trade_dates(BROAD_START_DATE, END_DATE)
@@ -714,11 +874,13 @@ def run_update(snapshot_date: date, sector_map: dict[str, str] | None = None):
         series.setdefault(code, [])
 
     # 待观察代码：保留 meta 和 series（用于画曲线），但不参与历史补齐
-    watch_codes_clean = [nc for nc in (normalize_code(c) for c in WATCH_CODES) if nc]
+    # 来源 = 代码里手填的 WATCH_CODES ∪ 审查自动产出的 dyn_watch
+    watch_codes_clean = list(dict.fromkeys(
+        nc for nc in (normalize_code(c) for c in list(WATCH_CODES) + list(dyn_watch)) if nc))
     for nc in watch_codes_clean:
         old_entry = old_meta.get(nc) or {}
         old_name = str(old_entry.get("name") or "") if isinstance(old_entry, dict) else ""
-        meta[nc] = {"name": old_name or nc}
+        meta[nc] = {"name": dyn_watch.get(nc) or old_name or nc}
         series.setdefault(nc, [])
 
     # 拆分宽基和行业主题代码
@@ -828,6 +990,8 @@ def run_update(snapshot_date: date, sector_map: dict[str, str] | None = None):
     save_js(SECTOR_JS, "__ETF_SHARE_SECTOR__", {
         "meta": {c: meta[c] for c in sector_all},
         "series": {c: series[c] for c in sector_all},
+        # 审查状态：上次审查日 / 连续未进前N计数 / 待观察名单
+        "review_state": review_state,
     })
     print(f"\n完成！宽基 {len(broad_codes)} 只，行业主题 {len(sector_codes)} 只，"
           f"待观察 {len(watch_codes_clean)} 只。")
@@ -854,15 +1018,18 @@ def main():
     # 审查失败时不再中断流程：sector_map 保持 None，
     # 由 run_update 自动从 SECTOR_JS 的 meta 恢复上次审查结果继续增量更新。
     sector_map = None
+    watch_map = None
+    review_state = None
     if is_review_day():
         try:
-            sector_map = run_review(review_date)
+            sector_map, watch_map, review_state = run_review(review_date)
         except Exception as e:
             print(f"[警告] 审查失败：{type(e).__name__}: {e}，本次沿用上次结果继续增量更新。")
+            notify_wecom("ETF 池审查失败", [f"{type(e).__name__}: {e}", "本次沿用上次审查结果"])
 
     # 历史份额增量：每天都会调用，内部通过 compute_missing 自动跳过无缺失的日期
     # 非交易日运行或重复运行时，不会发起任何网络请求
-    run_update(snapshot_date, sector_map)
+    run_update(snapshot_date, sector_map, watch_map, review_state)
 
 
 if __name__ == "__main__":
