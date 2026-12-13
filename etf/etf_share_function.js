@@ -58,11 +58,22 @@ window.__ETF_GROUPS__ = [
     "512890": [{ date: "2021-10-22", ratio: "1:2", type: "split" }],
     "512800": [{ date: "2025-07-04", ratio: "1:2", type: "split" }],
     "512000": [{ date: "2025-08-01", ratio: "1:2", type: "split" }],
-    "159516": [{ date: "2026-07-09", ratio: "1:2", type: "split" }],
+    "159516": [
+      { date: "2026-03-27", ratio: "1:2", type: "split" },
+      { date: "2026-07-09", ratio: "1:2", type: "split" },
+    ],
     "515880": [
-      { date: "2026-02-03", ratio: "1:3", type: "split" },
+      { date: "2026-02-02", ratio: "1:3", type: "split" },
       { date: "2026-07-03", ratio: "1:2", type: "split" },
     ],
+    // 2026 年科创板半导体/芯片那一批高净值 ETF 的拆分（原表漏标）
+    "588170": [{ date: "2026-07-03", ratio: "1:3", type: "split" }],
+    "588200": [{ date: "2026-07-20", ratio: "1:3", type: "split" }],
+    "588710": [{ date: "2026-08-14", ratio: "1:3", type: "split" }],
+    "159558": [{ date: "2026-07-08", ratio: "1:3", type: "split" }],
+    // 更早漏掉的两次
+    "159977": [{ date: "2025-09-12", ratio: "1:2", type: "split" }],
+    "159922": [{ date: "2024-11-29", ratio: "1:2.5", type: "split" }],
   };
 
   const NAME_MAP = {};
@@ -721,7 +732,11 @@ window.__ETF_GROUPS__ = [
         };
 
         const events = SPLIT_EVENTS[code] || [];
+        // 早于/晚于现有数据的事件不上图（它们在顶部「历史拆分/合并」公告板里公示）
+        const firstPtDate = pts.length ? pts[0].date : null;
+        const lastPtDate = pts.length ? pts[pts.length - 1].date : null;
         ctx.splitMarkers[code] = events
+          .filter((ev) => firstPtDate && ev.date >= firstPtDate && (!lastPtDate || ev.date <= lastPtDate))
           .map((ev) => {
             let alignedDate = null;
             for (const p of pts) {

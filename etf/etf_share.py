@@ -687,7 +687,11 @@ def merge_series(existing_pts: list, new_pts: list) -> list:
 
 
 def compute_missing(existing_pts: list, all_dates: list[str]) -> set[str]:
-    """计算缺失日期：没数据 → 全量；有数据 → 只补最后已有日期之后。"""
+    """只补「最后一个已有日期之后」的新交易日，不做历史回补。
+
+    历史空洞已在 2026-12 一次性补完（41 只、按交易日历核对 0 缺失），
+    日常跑批再去翻全历史既没必要也很费资源，这里保持最常见的增量口径。
+    """
     have = {p["date"] for p in existing_pts if p.get("date")}
     if not have:
         return set(all_dates)
@@ -748,18 +752,24 @@ def fetch_szse_batch(code_dates: dict[str, set[str]]) -> dict[str, list[dict]]:
     if not all_dates:
         return results
 
+    # 分段抓取：单次区间默认 90 天。该接口单次返回有约 2 万行的上限，
+    # 区间越长越可能被截断（实测 31 天就返回 19,968 行），所以命中上限时告警，
+    # 需要时把 AMC_SZSE_SEG_DAYS 调小即可，日常只补 1~2 天不会有影响。
+    seg_days = max(3, int(os.getenv("AMC_SZSE_SEG_DAYS", "90")))
     start_d = pd.to_datetime(all_dates[0]).date()
     end_d = pd.to_datetime(all_dates[-1]).date()
 
     frames = []
     cursor = start_d
     while cursor <= end_d:
-        seg_end = min(cursor + timedelta(days=180), end_d)
+        seg_end = min(cursor + timedelta(days=seg_days), end_d)
         # 与上交所/全流程共用同一套重试参数（AMC_ETF_FETCH_ATTEMPTS / AMC_ETF_FETCH_WAIT）
         df = retry_fixed(lambda c0=cursor, c1=seg_end: szse_frame(c0, c1),
                          label=f"深交所 {cursor}~{seg_end}")
         if df is not None and not df.empty:
             frames.append(df)
+            if len(df) >= 19000:
+                print(f"  [警告] 深交所 {cursor}~{seg_end} 返回 {len(df)} 行，可能已触到 2 万行上限被截断")
         else:
             print(f"  [错误] 深交所 {cursor}~{seg_end} 没取到数据。")
 
