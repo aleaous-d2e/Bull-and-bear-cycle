@@ -154,6 +154,15 @@ def save_market_data(data):
     common.write_js_json(MARKET_DATA_JS, "MARKET_DATA", data, newline=False)
 
 
+def write_mock_record(data, date_str, v_mock, mv_mock):
+    """把一条推算值（is_mock）写进 ashare[date_str]，两种兜底分支共用。"""
+    data.setdefault("ashare", {})[date_str] = {
+        "ashare_total": mv_mock,
+        "price": v_mock, "open": v_mock, "high": v_mock, "low": v_mock, "close": v_mock,
+        "is_mock": True,
+    }
+
+
 # ==================== 单日任务 ====================
 def run_once():
     # ---------- 交易日判断已上移到总调度（common/central_control.py） ----------
@@ -250,12 +259,7 @@ def run_once():
                 mv_mock = round(last_record["ashare_total"] * (1 + price_chg))
 
                 v_mock = round(avg_close, 2)
-                record = {
-                    "ashare_total": mv_mock,
-                    "price": v_mock, "open": v_mock, "high": v_mock, "low": v_mock, "close": v_mock,
-                    "is_mock": True
-                }
-                data.setdefault("ashare", {})[date_str] = record
+                write_mock_record(data, date_str, v_mock, mv_mock)
                 print(f"⚠️ [待补] 均价抓取成功({v_mock}元)，据此推算总市值：{mv_mock}")
                 continue
 
@@ -276,12 +280,7 @@ def run_once():
                 if v_mock <= 0: v_mock = last_record["price"]
                 if mv_mock <= 0: mv_mock = last_record["ashare_total"]
 
-                record = {
-                    "ashare_total": mv_mock,
-                    "price": v_mock, "open": v_mock, "high": v_mock, "low": v_mock, "close": v_mock,
-                    "is_mock": True
-                }
-                data.setdefault("ashare", {})[date_str] = record
+                write_mock_record(data, date_str, v_mock, mv_mock)
                 print(f"⚠️ [待补] 均价与总市值均缺失，按历史差分推算：{v_mock}")
                 continue
 

@@ -3,18 +3,10 @@
    （基础布局 / 主题 / 图表卡片 / 涨跌色等公共样式见 common.css）
    ========================================================= */
 
-.wrap { max-width: var(--content-max, 1200px); margin: 0 auto; }
-
-/* 工具栏（含模式切换 / 分类切换 / 悬浮提示） */
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 20px;
-  align-items: center;
-}
+/* ---------- 分段控件：宽基行业 / 绝对份额归一化 / 区间，共用一套胶囊样式 ---------- */
+.cat-bar,
 .toolbar .group {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
   padding: 3px;
@@ -22,34 +14,40 @@
   border: 1px solid var(--line);
   border-radius: 999px;
 }
-/* 分类按钮组：Web 端靠右 */
-.category-group { margin-left: auto; }
+.cat-bar { margin-left: auto; }   /* 跟在「全部」右侧，整行右对齐 */
 
-.toolbar button {
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.toolbar button,
+.cat-bar button {
   padding: 5px 14px;
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 999px;
   cursor: pointer;
-  transition: all .18s ease;
+  transition: color .15s, background .15s;
 }
-.toolbar button:hover { color: var(--text); }
-.toolbar button.active {
+.toolbar button:hover,
+.cat-bar button:hover { color: var(--text); }
+.toolbar button.active,
+.cat-bar button.active {
   color: var(--accent-contrast);
-  font-weight: 600;
   background: var(--accent);
+  font-weight: 600;
 }
 
-/* 模式切换与悬浮提示 */
-.mode-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+/* ---------- 模式切换的悬浮说明 ---------- */
+.mode-wrapper { display: flex; align-items: center; gap: 8px; }
 .info-tooltip {
   position: relative;
   display: flex;
@@ -58,172 +56,136 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  /* 【修复】使用主题变量 */
-  background-color: var(--panel-2);
+  background: var(--panel-2);
   border: 1px solid var(--line);
   color: var(--muted);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all .2s ease;
 }
-.info-tooltip:hover {
-  /* 【修复】使用主题变量 */
-  background-color: var(--accent-soft);
-  color: var(--accent); /* 使用主题主色调，原为 #38bdf8 */
-  border-color: var(--accent);
-}
-.info-tooltip .icon {
-  font-size: 14px;
-  font-weight: 700;
-  font-family: monospace;
-}
+.info-tooltip:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.info-tooltip .icon { font-size: 14px; font-weight: 700; font-family: monospace; }
 .info-tooltip .tooltip-text {
-  visibility: hidden;
-  opacity: 0;
   position: absolute;
   top: 150%;
   left: 50%;
   transform: translateX(-50%) translateY(-4px);
-  /* 【修复】使用主题变量，解决浅色下背景太黑的问题 */
-  background-color: var(--panel-2);
-  color: var(--text);
-  text-align: center;
   padding: 8px 12px;
-  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
   border: 1px solid var(--line);
+  border-radius: 8px;
   font-size: 12px;
-  white-space: nowrap;
-  z-index: 10;
-  transition: all 0.2s ease;
-  pointer-events: none;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.15); /* 调浅阴影适应浅色 */
   line-height: 1.6;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+  visibility: hidden;
+  opacity: 0;
+  z-index: 10;
+  pointer-events: none;
+  transition: all .2s ease;
 }
-.info-tooltip:hover .tooltip-text {
-  visibility: visible;
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
-}
+.info-tooltip:hover .tooltip-text { visibility: visible; opacity: 1; transform: translateX(-50%) translateY(0); }
 .info-tooltip .tooltip-text::after {
   content: "";
   position: absolute;
   bottom: 100%;
   left: 50%;
   margin-left: -5px;
-  border-width: 5px;
-  border-style: solid;
-  /* 【修复】箭头颜色使用主题变量 */
-  border-color: transparent transparent var(--panel-2) transparent;
+  border: 5px solid transparent;
+  border-bottom-color: var(--panel-2);
 }
 
-/* ===== 顶部双看板排版（公告 + 排行） ===== */
-.top-dashboard {
-  display: grid;
-  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.55fr);
-  gap: 16px;
-  margin-bottom: 20px;
-}
-.announcement-board,
-.leaderboard-board {
+/* ---------- 看板卡片：昨日总览 / 份额排行 / 历史拆分合并共用 ---------- */
+
+.ab-card {
   background: linear-gradient(160deg, var(--panel-2), var(--panel));
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 14px 16px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, .1);
-  /* 【修复】窄屏时表格按最小宽度横向滚动，而不是把文字压在一起互相重叠 */
+  /* 窄屏放不下时横向滚动，而不是把文字压在一起互相重叠 */
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
 }
-.announcement-board::-webkit-scrollbar,
-.leaderboard-board::-webkit-scrollbar { display: none; }
-.announcement-board .ab-title,
-.leaderboard-board .ab-title {
-  font-size: 13px;
-  font-weight: 600;
-  /* 【修复】标题颜色使用主题文字色，提升对比度 */
-  color: var(--text);
-  margin-bottom: 8px;
+.ab-card::-webkit-scrollbar { display: none; }
+.announcement-board { margin-bottom: 12px; }
+
+.ab-card .ab-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  /* 【修复】标题自身不换行：卡片变窄时只有右侧说明会整体折行，标题保持一行，不再被切成「历史拆分 / 合」+「并」 */
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
   white-space: nowrap;
-  flex-wrap: wrap;
 }
-.announcement-board .ab-title::before,
-.leaderboard-board .ab-title::before {
+.ab-card .ab-title::before {
   content: "";
   width: 3px;
   height: 12px;
   border-radius: 2px;
   background: #38bdf8;
-  display: inline-block;
 }
-.announcement-board .ab-sub,
-.leaderboard-board .ab-sub {
-  font-size: 11px;
-  color: var(--muted);
-  font-weight: 400;
-}
-.announcement-board table,
-.leaderboard-board table {
+.ab-sub { font-size: 11px; font-weight: 400; color: var(--muted); }
+.ab-note { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--muted); }
+
+.ab-card table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11.5px;
   table-layout: fixed;
-  min-width: 438px;   /* 原文件后段单独补过一次，已并入 */
+  font-size: 11.5px;
 }
-/* 【修复】列宽由 colgroup 固定，名称列只占剩余空间并省略号显示 */
+/* 只让放不下的表（排行 / 公告）留最小宽度，昨日总览必须整列铺开不横滚 */
+.leaderboard-board { margin-bottom: 20px; }   /* 全宽铺满，与下方图表网格对齐 */
+.leaderboard-board table { min-width: 438px; }
 .announcement-board table { min-width: 332px; }
 
-.announcement-board .cell-name,
-.leaderboard-board .cell-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.announcement-board th,
-.announcement-board td,
-.leaderboard-board th,
-.leaderboard-board td {
-  color: var(--text);   /* 原文件后段单独补过一次，已并入 */
-  text-align: left;
+.ab-card th,
+.ab-card td {
   padding: 6px 5px;
-  border-bottom: 1px solid var(--line);
-  white-space: nowrap;
-}
-.announcement-board th,
-.leaderboard-board th {
-  color: var(--muted);
-  font-weight: 500;
-  font-size: 11px;
-  user-select: none;
-}
-/* 排行榜表头排序样式 */
-.leaderboard-board th.sortable {
-  cursor: pointer;
-  transition: color 0.15s;
-}
-.leaderboard-board th.sortable:hover {
+  text-align: left;
   color: var(--text);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
 }
-.leaderboard-board th.active-sort {
-  color: var(--accent);
-  font-weight: 600;
-}
-.leaderboard-board th .sort-icon {
-  font-size: 9px;
-  margin-left: 2px;
-  opacity: 0.6;
-}
-.leaderboard-board th.active-sort .sort-icon {
-  opacity: 1;
-}
+.ab-card th { font-size: 11px; font-weight: 500; color: var(--muted); user-select: none; }
+.ab-card tr:last-child td { border-bottom: none; }
+.ab-card .cell-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ab-card th.num,
+.ab-card td.num { text-align: right; font-variant-numeric: tabular-nums; }
 
-.announcement-board td,
+/* 可点表头排序 */
+.ab-card th.sortable { cursor: pointer; transition: color .15s; }
+.ab-card th.sortable:hover { color: var(--text); }
+.ab-card th.active-sort { color: var(--accent); font-weight: 600; }
 
-.announcement-board tr:last-child td,
-.leaderboard-board tr:last-child td { border-bottom: none; }
+/* 涨跌数值加粗（昨日 / 近周 / 近月 / 近年共用） */
+.ab-card .d-val { font-weight: 600; }
+/* 桌面显示全称、H5 显示简称（去 ETF），两套文字同处名称列 */
+.ab-card .nm-short { display: none; }
+
+/* 历史拆分 / 合并：默认收起，由一个轻量按钮展开 */
+.ann-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 4px 12px;
+  font-family: inherit;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+}
+.ann-toggle::before { content: "▸"; font-size: 10px; }
+.ann-toggle.open::before { content: "▾"; }
+.ann-toggle:hover { color: var(--text); border-color: var(--muted); }
 
 .ab-tag {
   display: inline-block;
@@ -232,76 +194,98 @@
   font-size: 10.5px;
   line-height: 1.5;
 }
-.ab-tag.split {
-  background: rgba(251, 191, 36, 0.15);
-  color: #fbbf24;
-  border: 1px solid rgba(251, 191, 36, 0.3);
-}
-.ab-tag.merge {
-  background: rgba(56, 189, 248, 0.15);
-  color: #38bdf8;
-  border: 1px solid rgba(56, 189, 248, 0.3);
-}
-
-/* 分组切换按钮：基础样式统一由 common.css 的 .group-tabs / .tab-btn 提供 */
+.ab-tag.split { background: rgba(251, 191, 36, .15); color: #fbbf24; border: 1px solid rgba(251, 191, 36, .3); }
+.ab-tag.merge { background: rgba(56, 189, 248, .15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, .3); }
 
 /* 隐藏 TradingView logo */
-#tv-attr-logo, a[href*="tradingview.com"] { display: none !important; }
+#tv-attr-logo,
+a[href*="tradingview.com"] { display: none !important; }
 
-/* 悬浮窗 */
+/* ---------- 图表悬浮窗 ---------- */
 .lw-tooltip {
-  position: fixed; z-index: 9999; display: none; pointer-events: none;
-  min-width: 180px; padding: 10px 14px;
-  /* 【修复】使用主题变量替换硬编码深色 */
+  position: fixed;
+  z-index: 9999;
+  display: none;
+  pointer-events: none;
+  min-width: 180px;
+  padding: 10px 14px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .15);
-  backdrop-filter: blur(6px); font-size: 12.5px; color: var(--text);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .15);
+  backdrop-filter: blur(6px);
+  font-size: 12.5px;
+  color: var(--text);
 }
 .lw-tooltip-date { margin-bottom: 6px; font-size: 12px; color: var(--muted); letter-spacing: .02em; }
 .lw-tooltip-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
 .lw-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
-.lw-tooltip-row .lw-label {
-  /* 【修复】标签颜色使用主题文字色 */
-  color: var(--text);
-  white-space: nowrap; font-size: 11px;
-}
+.lw-tooltip-row .lw-label { color: var(--text); white-space: nowrap; font-size: 11px; }
 .lw-tooltip-row .lw-code { color: var(--muted); font-size: 10.5px; margin-left: 2px; }
 .lw-tooltip-row b { margin-left: auto; padding-left: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* ===== 浅色主题专属调优 ===== */
-:root.theme-light .ab-tag.merge {
-  color: #0284c7; /* 加深青色 */
-  background: rgba(56, 189, 248, 0.1);
-  border-color: rgba(56, 189, 248, 0.2);
-}
-:root.theme-light .ab-tag.split {
-  color: #d97706; /* 加深黄色 */
-  background: rgba(251, 191, 36, 0.1);
-  border-color: rgba(251, 191, 36, 0.2);
-}
+/* ---------- 浅色主题下的徽标加深 ---------- */
+:root.theme-light .ab-tag.merge { color: #0284c7; background: rgba(56, 189, 248, .1); border-color: rgba(56, 189, 248, .2); }
+:root.theme-light .ab-tag.split { color: #d97706; background: rgba(251, 191, 36, .1); border-color: rgba(251, 191, 36, .2); }
 
-/* 【修复】中等宽度（约 1024）下两张看板并排会把标题和表格挤成两行，提前改成上下堆叠 */
-@media (max-width: 1100px) {
-  .top-dashboard { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* ===== H5 端：本页专用适配 ===== */
+/* ---------- H5 ---------- */
 @media (max-width: 768px) {
-  header { margin-bottom: 16px; }
-  header h1 { font-size: 20px; }
-  header p { font-size: 12.5px; }
-  .toolbar { gap: 10px; margin-bottom: 14px; }
-  .toolbar button { padding: 6px 12px; }
-  .category-group { margin-left: 0; }
-
-  .top-dashboard {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-  .announcement-board, .leaderboard-board {
-    padding: 10px 12px;
+  /* 工具栏：口径 + 区间 + 宽基/行业 压在一行，不换行 */
+  .toolbar {
+    gap: 6px;
+    margin-bottom: 12px;
+    flex-wrap: nowrap;
     overflow-x: auto;
+    scrollbar-width: none;
   }
-  .group-tabs { overflow-x: auto; max-width: 100%; }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .toolbar .group,
+  .cat-bar { gap: 2px; padding: 2px; }
+  .toolbar button,
+  .cat-bar button { padding: 4px 8px; font-size: 11px; }
+  .info-tooltip { width: 20px; height: 20px; flex: 0 0 auto; }
+  .ab-card { padding: 10px 12px; }
+  .leaderboard-board { margin-bottom: 14px; }
+
+  .ab-card table { min-width: 0; }   /* 窄屏一律不横滚 */
+  .ab-card th,
+  .ab-card td { padding: 5px 2px; font-size: 10px; }
+
+  /* 窄屏只留「名称 / 份额 / 昨日 / 近一周 / 近一月」，代码列与近三月、近一年、近三年收起。
+     不能用 display:none —— 单元格移除后后面各列整体左移一格，名称会落进 0 宽列；
+     压 0 宽 + 文字透明，列位不动。 */
+  .leaderboard-board col:nth-child(1) { width: 16px !important; }
+  .leaderboard-board col:nth-child(2) { width: 0 !important; }
+  .leaderboard-board col:nth-child(3) { width: auto !important; }
+  .leaderboard-board col:nth-child(4) { width: 56px !important; }
+  .leaderboard-board col:nth-child(5),
+  .leaderboard-board col:nth-child(6),
+  .leaderboard-board col:nth-child(7) { width: 50px !important; }
+  .leaderboard-board col:nth-child(8),
+  .leaderboard-board col:nth-child(9),
+  .leaderboard-board col:nth-child(10) { width: 0 !important; }
+  .leaderboard-board th:nth-child(2),
+  .leaderboard-board td:nth-child(2),
+  .leaderboard-board th:nth-child(8),
+  .leaderboard-board td:nth-child(8),
+  .leaderboard-board th:nth-child(9),
+  .leaderboard-board td:nth-child(9),
+  .leaderboard-board th:nth-child(10),
+  .leaderboard-board td:nth-child(10) {
+    width: 0 !important;
+    max-width: 0;
+    padding: 0;
+    font-size: 0;
+    line-height: 0;
+    overflow: hidden;
+    color: transparent;
+  }
+  .leaderboard-board th:nth-child(5),
+  .leaderboard-board th:nth-child(6),
+  .leaderboard-board th:nth-child(7) { font-size: 9.5px; }
+  .leaderboard-board .nm-full { display: none; }
+  .leaderboard-board .nm-short { display: inline; }
+  /* 窄屏名称字号略小，其余省略号规则在基础段已定义 */
+  .ab-card .cell-name { font-size: 10.5px; line-height: 1.3; }
+  .ab-note { margin-left: 0; }   /* 窄屏统计文字换行到标题下一行 */
 }

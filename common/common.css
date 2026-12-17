@@ -277,9 +277,6 @@ table { border-collapse: collapse; }
 }
 .fab:hover { color: var(--text); }
 .fab-theme { right: 12px; }
-@media (max-width: 768px) {
-  .fab { display: flex; }
-}
 
 /* =========================================================
    5. H5 / 移动端适配（侧边栏 + 主内容）
@@ -305,6 +302,7 @@ table { border-collapse: collapse; }
     overflow-y: auto;
   }
   .sidebar-expand-btn { display: none !important; }
+  .fab { display: flex; }
 }
 
 /* =========================================================
@@ -613,10 +611,6 @@ header p  { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
   letter-spacing: 1px;
   font-weight: 700;
 }
-
-/* 通用方形主题切换按钮 */
-/* 【已删】.theme-btn 是主题按钮的旧类名：实际按钮由 common.js 生成，类名是
-   .theme-toggle-btn（本文件上方已有完整样式）。这套旧规则没有任何元素命中，已移除。 */
 
 /* 让雷达扫描或莫比乌斯环缓慢旋转（可选） */
 @keyframes logo-pulse {

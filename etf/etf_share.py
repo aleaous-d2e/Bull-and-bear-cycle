@@ -716,10 +716,15 @@ def retry_fixed(fn, times=FETCH_ATTEMPTS, wait=FETCH_WAIT, label=""):
     return None
 
 
+def init_batch(code_dates: dict[str, set[str]]):
+    """两个交易所的批量抓取共用开头：按代码建空结果 + 合并所有待抓日期（升序）。"""
+    results: dict[str, list[dict]] = {c: [] for c in code_dates}
+    return results, sorted({d for s in code_dates.values() for d in s})
+
+
 def fetch_sse_batch(code_dates: dict[str, set[str]]) -> dict[str, list[dict]]:
     """SSE：每个缺失交易日只请求一次，服务当天所有缺失的 SSE 代码。"""
-    results: dict[str, list[dict]] = {c: [] for c in code_dates}
-    all_dates = sorted({d for s in code_dates.values() for d in s})
+    results, all_dates = init_batch(code_dates)
     if not all_dates:
         return results
 
@@ -747,8 +752,7 @@ def fetch_sse_batch(code_dates: dict[str, set[str]]) -> dict[str, list[dict]]:
 
 def fetch_szse_batch(code_dates: dict[str, set[str]]) -> dict[str, list[dict]]:
     """SZSE：直连交易所 xlsx 接口（读超时 90s），按分段抓取 + 统一重试。"""
-    results: dict[str, list[dict]] = {c: [] for c in code_dates}
-    all_dates = sorted({d for s in code_dates.values() for d in s})
+    results, all_dates = init_batch(code_dates)
     if not all_dates:
         return results
 

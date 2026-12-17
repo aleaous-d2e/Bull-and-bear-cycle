@@ -158,10 +158,6 @@ def fetch_below_net_rows(after_date=None):
     return rows
 
 
-# 【已删】被 fetch_below_net_rows 取代的 fetch_below_net_latest（只取接口最新一行，
-# 中间漏跑的日子永远补不回来）已移除，破净统一走批量补齐。
-
-
 def fetch_index_close(date_str):
     """
     【模块 1】单独拉取上证指数某一天的收盘价。
@@ -243,6 +239,13 @@ def update_daily_data():
 # ============================================================
 # 模块 2：每月指数月K线更新（专门负责 window.INDEX_DATA）
 # ============================================================
+def _as_date_index(df):
+    """把接口返回的 date 列转成升序 DatetimeIndex（腾讯/新浪两个源共用）。"""
+    df = df.copy()
+    df["date"] = pd.to_datetime(df["date"])
+    return df.set_index("date").sort_index()
+
+
 def daily_from_tx(symbol: str, start_date: str, end_date: str):
     """
     【模块 2】腾讯源获取单个指数的日线数据（支持指定起止日期）。
@@ -251,9 +254,7 @@ def daily_from_tx(symbol: str, start_date: str, end_date: str):
     try:
         df = ak.index_zh_daily_tx(symbol=symbol, start_date=start_date, end_date=end_date)
         if df is None or df.empty: return None
-        df = df.copy()
-        df["date"] = pd.to_datetime(df["date"])
-        return df.set_index("date").sort_index()
+        return _as_date_index(df)
     except Exception as e:
         print(f"    [腾讯] 获取失败: {e}")
         return None
@@ -267,9 +268,7 @@ def daily_from_sina(symbol: str, start_date: str, end_date: str):
     try:
         df = ak.stock_zh_index_daily(symbol=symbol)
         if df is None or df.empty: return None
-        df = df.copy()
-        df["date"] = pd.to_datetime(df["date"])
-        df = df.set_index("date").sort_index()
+        df = _as_date_index(df)
         return df.loc[(df.index >= pd.to_datetime(start_date)) & (df.index <= pd.to_datetime(end_date))]
     except Exception as e:
         print(f"    [新浪] 获取失败: {e}")

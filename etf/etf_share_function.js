@@ -11,7 +11,7 @@ window.__ETF_GROUPS__ = [
   { "name": "创业系列",           "codes": ["159915", "159952","159949","159977"], "category": "broad" },
   { "name": "中证500",          "codes": ["510500","159922",'512500'],"category": "broad" },
   { "name": "中证1000",          "codes": ["512100","560010"],"category": "broad" },
-  { "name": "上证50/中证800/中证2000",          "codes": ["510050","515800","563300"],"category": "broad" },
+  { "name": "其他",          "codes": ["510050","515800","563300"],"category": "broad" },
   { "name": "🆕 待观察", "codes": [], "category": "sector" },
   { "name": "半导体", "codes": ["588170","588710","159558","159516"], "category": "sector" },
   { "name": "通信/芯片", "codes": ["515880","588200"], "category": "sector" },
@@ -77,13 +77,12 @@ window.__ETF_GROUPS__ = [
   };
 
   const NAME_MAP = {};
-  if (DATA.meta) {
-    for (const code in DATA.meta) {
-      if (DATA.meta[code] && DATA.meta[code].name) {
-        NAME_MAP[code] = DATA.meta[code].name;
-      }
-    }
+  function rebuildNameMap() {
+    Object.entries(DATA.meta || {}).forEach(([code, m]) => {
+      if (m && m.name) NAME_MAP[code] = m.name;
+    });
   }
+  rebuildNameMap();
 
   // 【修复】配色改成「组内按序号取色」，并且色板扩到 6 色、两套主题都能分辨：
   // 原来按全局 code 序号滚动取色，一组四只很可能拿到两个相近色（青 #22d3ee、蓝绿 #2dd4bf
@@ -99,15 +98,6 @@ window.__ETF_GROUPS__ = [
     "#06b6d4",  // 6 青
   ];
 
-
-  const CODE_CATEGORY = (function () {
-    const m = {};
-    GROUPS.forEach((g) => {
-      const cat = g.category || "broad";
-      (g.codes || []).forEach((c) => { m[c] = cat; });
-    });
-    return m;
-  })();
 
   function buildColorMap(group) {
     // 【修复】严格按组内顺序取色（第 1 只蓝、第 2 只橙、第 3 只绿、第 4 只品红），
@@ -128,7 +118,11 @@ window.__ETF_GROUPS__ = [
     };
   }
 
-  const shortName = (code) => (NAME_MAP[code] || code).replace("ETF", "");
+  const pointsOf = (code) => sortByDate(DATA.series[code] || []);
+  const nameOf = (code) => NAME_MAP[code] || code;
+
+  const stripETF = (name) => (name || "").replace(/ETF/g, "");
+  const shortName = (code) => stripETF(nameOf(code));
 
   // 只保留真实有数据的代码，避免切到空 Tab 后图表一片空白
   const codesWithData = (g) => (g.codes || []).filter((c) => (DATA.series[c] || []).length > 0);
@@ -149,14 +143,30 @@ window.__ETF_GROUPS__ = [
     return null;
   }
 
-  // === 表格单元格模板（消除排行榜 6 处重复的内联 style） ===
-  const TD_R = 'text-align:right; font-variant-numeric: tabular-nums';
-  const numCell = (v) => `<td style="${TD_R};">${fmt(v)}</td>`;
+  // === 表格单元格模板（三个看板共用同一套右对齐 / 涨跌色） ===
+  const signed = (v, digits) => (v > 0 ? "+" : "") + (digits === undefined ? fmt(v) : v.toFixed(digits));
+  const numCell = (v) => `<td class="num">${fmt(v)}</td>`;
   const diffCell = (v) => {
-    const str = (v > 0 ? "+" : "") + fmt(v);
     const cls = v > 0 ? "text-up" : (v < 0 ? "text-down" : "text-flat");
-    return `<td class="${cls}" style="${TD_R}; font-weight: 600;">${str}</td>`;
+    return `<td class="num ${cls} d-val">${signed(v)}</td>`;
   };
+
+  /* 遍历某一分类（宽基/行业）下的全部代码 */
+  function eachCodeInCategory(category, fn) {
+    GROUPS.forEach((g) => {
+      if ((g.category || "broad") !== category) return;
+      (g.codes || []).forEach(fn);
+    });
+  }
+
+  /* 事件日期是否落在该代码的现有数据区间内（区间外的只在公告板公示） */
+  const inData = (pts, date) => pts.length > 0 && date >= pts[0].date && date <= pts[pts.length - 1].date;
+
+  /* 按指定指标排序后取前 n 条 */
+  function sortTop(items, pick, sort, n) {
+    const dir = sort.order === "desc" ? -1 : 1;
+    return items.slice().sort((a, b) => (pick(a) - pick(b)) * dir).slice(0, n);
+  }
 
   const rangeBtns    = Array.from(document.querySelectorAll(".range-btn"));
   const modeBtns     = Array.from(document.querySelectorAll(".mode-btn"));
@@ -169,19 +179,16 @@ window.__ETF_GROUPS__ = [
   let isSyncingCrosshair = false;
   let currentRangeMonths = 6;
 
-  // 排行榜排序状态：默认按近三月排序
-  let currentSortKey = "changeQuarter";
-  let currentSortOrder = "desc";      // 默认降序
+  /* 一组代码的交易日并集（升序） */
+  const datesOf = (codes) =>
+    [...new Set(codes.flatMap((c) => (DATA.series[c] || []).map((p) => p.date)))].sort();
 
-  let allRealDates = [];
-  function rebuildAllDates() {
-    const dates = [];
-    GROUPS.forEach(g => g.codes.forEach(c => {
-      if (DATA.series[c]) DATA.series[c].forEach(p => dates.push(p.date));
-    }));
-    allRealDates = [...new Set(dates)].sort();
-  }
-  rebuildAllDates();
+  /* 卡片显隐判断：图表的显隐都挂在 .chart-card 的 display 上 */
+  const cardOf = (idx) => document.getElementById(`card-${idx}`);
+  const cardVisible = (idx) => {
+    const c = cardOf(idx);
+    return !!c && c.style.display !== "none";
+  };
 
   /* ---------- 行业数据按需加载 ----------
      首屏只加载宽基数据（约 1.3MB）；点「行业」时再拉 sector 文件，
@@ -196,41 +203,37 @@ window.__ETF_GROUPS__ = [
     Object.assign(DATA.meta || (DATA.meta = {}), ext.meta || {});
     Object.assign(DATA.series || (DATA.series = {}), ext.series || {});
 
-    if (DATA.meta) {
-      for (const code in DATA.meta) {
-        if (DATA.meta[code] && DATA.meta[code].name) NAME_MAP[code] = DATA.meta[code].name;
-      }
-    }
-    rebuildAllDates();
+    rebuildNameMap();
   }
 
+  /* 图例 / 组内 Tab 的 HTML，初始渲染与行业数据补载后共用 */
+  const legendHtml = (g) => {
+    const cmap = buildColorMap(g);
+    return codesWithData(g).map((c) =>
+      `<span class="legend-item"><i style="background:${cmap[c]}"></i>${shortName(c)}</span>`
+    ).join("");
+  };
+
+  const tabsHtml = (g, idx) => {
+    const tabs = buildTabs(g);
+    if (!tabs) return "";
+    return `<div class="group-tabs" id="tabs-${idx}">${tabs.map((t, ti) =>
+      `<button class="tab-btn${ti === 0 ? " active" : ""}" data-tab="${ti}">${t.label}</button>`
+    ).join("")}</div>`;
+  };
+
   function refreshCardMeta(g, idx) {
-    const card = document.getElementById(`card-${idx}`);
+    const card = cardOf(idx);
     if (!card) return;
 
     const legend = card.querySelector(".chart-legend");
-    if (legend) {
-      const cmap = buildColorMap(g);   // 【修复】图例与曲线用同一套组内配色
-      legend.innerHTML = codesWithData(g).map(c => `
-        <span class="legend-item"><i style="background:${cmap[c] || PALETTE[0]}"></i>${shortName(c)}</span>
-      `).join("");
-    }
+    if (legend) legend.innerHTML = legendHtml(g);
 
-    const header = card.querySelector(".chart-header");
-    const tabs = buildTabs(g);
     const oldTabs = card.querySelector(`#tabs-${idx}`);
-    if (tabs && tabs.length > 1) {
-      const html = `
-        <div class="group-tabs" id="tabs-${idx}">
-          ${tabs.map((tab, ti) =>
-            `<button class="tab-btn${ti === 0 ? " active" : ""}" data-tab="${ti}">${tab.label}</button>`
-          ).join("")}
-        </div>`;
-      if (oldTabs) oldTabs.outerHTML = html;
-      else if (header) header.insertAdjacentHTML("beforeend", html);
-    } else if (oldTabs) {
-      oldTabs.remove();
-    }
+    const html = tabsHtml(g, idx);
+    if (html && oldTabs) oldTabs.outerHTML = html;
+    else if (html) card.querySelector(".chart-header")?.insertAdjacentHTML("beforeend", html);
+    else if (oldTabs) oldTabs.remove();
   }
 
   function loadSectorData() {
@@ -264,63 +267,101 @@ window.__ETF_GROUPS__ = [
     return sectorPromise;
   }
 
+  // 历史拆分/合并默认收起，点按钮才展开
+  let annOpen = false;
+
   function renderAnnouncementBoard(category) {
     const board = document.getElementById("announcement-board");
     if (!board) return;
 
     const rows = [];
-    Object.entries(SPLIT_EVENTS).forEach(([code, events]) => {
-      if (CODE_CATEGORY[code] !== category) return;
-
-      const pts = sortByDate(DATA.series[code] || []);
-      const firstDate = pts.length ? pts[0].date : null;
-      const lastDate = pts.length ? pts[pts.length - 1].date : null;
-
-      events.forEach((ev) => {
-        const outOfRange =
-          !pts.length ||
-          !firstDate ||
-          ev.date < firstDate ||
-          (lastDate && ev.date > lastDate);
-        if (outOfRange) {
-          rows.push({ ...ev, code, name: NAME_MAP[code] || code });
-        }
+    // 公告只公示「图上不会出现」的事件（早于或晚于现有数据）
+    eachCodeInCategory(category, (code) => {
+      const pts = pointsOf(code);
+      (SPLIT_EVENTS[code] || []).forEach((ev) => {
+        if (!inData(pts, ev.date)) rows.push({ ...ev, code, name: nameOf(code) });
       });
     });
 
+    const toggle = document.getElementById("ann-toggle");
     if (!rows.length) {
       board.style.display = "none";
+      if (toggle) toggle.style.display = "none";
       return;
     }
 
     rows.sort((a, b) => a.date.localeCompare(b.date));
-    const typeLabel = (ev) => ev.type === "split" ? "拆分" : "合并";
-    const catLabel = category === "sector" ? "行业" : "宽基";
+
+    renderAbTable(board, {
+      title: "历史拆分 / 合并",
+      sub: `${category === "sector" ? "行业" : "宽基"} · 早于现有数据，直接公示`,
+      cols: [
+        { label: "日期", width: "84px" },
+        { label: "代码", width: "62px" },
+        { label: "名称" },
+        { label: "类型", width: "56px" },
+        { label: "比例", width: "70px", align: "right" },
+      ],
+      rows: rows.map((r) => `
+        <td>${r.date}</td><td>${r.code}</td><td class="cell-name" title="${r.name}">${r.name}</td>
+        <td><span class="ab-tag ${r.type}">${r.type === "split" ? "拆分" : "合并"}</span></td>
+        <td class="num">${r.ratio}</td>`),
+    });
+
+    board.style.display = annOpen ? "block" : "none";
+    if (toggle) {
+      toggle.style.display = "inline-flex";
+      toggle.classList.toggle("open", annOpen);
+    }
+  }
+
+// === 看板表格：colgroup + 可选排序表头 + 行 ===
+  //    cols[].sort 有值时该表头可点；sort = { key, order }，onSort 由调用方决定重排后重画
+  //    note 显示在标题最右侧（例：昨日单日全池合计）
+  function renderAbTable(board, cfg) {
+    const { title, sub, note, cols, rows, sort, onSort } = cfg;
+    const icon = (k) => (!sort ? "" : sort.key !== k ? "↕" : (sort.order === "desc" ? "▼" : "▲"));
+    const thCls = (c) => [
+      c.sort ? "sortable" : "",
+      c.sort && sort && sort.key === c.sort ? "active-sort" : "",
+      c.align === "right" ? "num" : "",
+    ].filter(Boolean).join(" ");
 
     board.innerHTML = `
       <div class="ab-title">
-        历史拆分 / 合并
-        <span class="ab-sub">（${catLabel} · 早于现有数据，直接公示）</span>
+        ${title}
+        <span class="ab-sub">（${sub}）</span>
+        ${note ? `<span class="ab-note">${note}</span>` : ""}
       </div>
       <table>
-        <!-- 【修复】固定列宽：名称列拿到剩余空间并做省略号，避免名称把「类型」徽标和「比例」挤到重叠 -->
-        <colgroup>
-          <col style="width:84px"><col style="width:62px"><col><col style="width:56px"><col style="width:70px">
-        </colgroup>
+        <colgroup>${cols.map((c) => `<col${c.width ? ` style="width:${c.width}"` : ""}>`).join("")}</colgroup>
         <thead>
-          <tr><th>日期</th><th>代码</th><th>名称</th><th>类型</th><th style="text-align:right">比例</th></tr>
+          <tr>${cols.map((c) => {
+            const cls = thCls(c);
+            const tip = c.tip ? ` title="${c.tip}"` : "";
+            return `<th${cls ? ` class="${cls}"` : ""}${c.sort ? ` data-sort="${c.sort}"` : ""}${tip}>${c.label}${c.sort ? " " + icon(c.sort) : ""}</th>`;
+          }).join("")}</tr>
         </thead>
-        <tbody>
-          ${rows.map((r) => `
-            <tr>
-              <td>${r.date}</td><td>${r.code}</td><td class="cell-name" title="${r.name}">${r.name}</td>
-              <td><span class="ab-tag ${r.type}">${typeLabel(r)}</span></td><td style="text-align:right">${r.ratio}</td>
-            </tr>`).join("")}
-        </tbody>
-      </table>
-    `;
-    board.style.display = "block";
+        <tbody>${rows.map((r) => `<tr>${r}</tr>`).join("")}</tbody>
+      </table>`;
+
+    if (!onSort) return;
+    board.querySelectorAll("th.sortable").forEach((th) => {
+      th.addEventListener("click", () => onSort(th.dataset.sort));
+    });
   }
+
+  // 点表头：同一列换升降序，换列则用该列默认方向
+  function toggleSort(sort, key, defaultOrder) {
+    if (sort.key === key) {
+      sort.order = sort.order === "desc" ? "asc" : "desc";
+    } else {
+      sort.key = key;
+      sort.order = defaultOrder;
+    }
+  }
+
+  const BOARD_SORT = { key: "changeMonth", order: "desc" };
 
   // === 份额排行榜：周/月/季变化统一由 common.js 的 diffOverDays 计算 ===
   //    diffOverDays 内部已处理"数据跨度不足时回退到首条"的逻辑
@@ -328,142 +369,85 @@ window.__ETF_GROUPS__ = [
     const board = document.getElementById("leaderboard-board");
     if (!board) return;
 
-    const codesInCategory = new Set();
-    GROUPS.forEach(g => {
-      if ((g.category || "broad") === category) {
-        g.codes.forEach(c => codesInCategory.add(c));
-      }
-    });
-
     const items = [];
-    codesInCategory.forEach(code => {
-      const pts = sortByDate(DATA.series[code] || []);
+    let date = "";          // 全池最新的那个交易日
+    let dayTotal = 0;       // 该交易日全池单日合计变动（亿份）
+    eachCodeInCategory(category, (code) => {
+      const pts = pointsOf(code);
       if (!pts.length) return;
-
+      const last = pts[pts.length - 1];
+      const prev = pts[pts.length - 2];
+      const changeDay = prev ? last.shares_yi - prev.shares_yi : 0;
+      if (last.date > date) date = last.date;
       items.push({
-        code: code,
-        name: NAME_MAP[code] || code,
-        value: pts[pts.length - 1].shares_yi,
-        changeWeek:    diffOverDays(pts, 7),
-        changeMonth:   diffOverDays(pts, 30),
+        code,
+        name: nameOf(code),
+        date: last.date,
+        value: last.shares_yi,
+        changeDay,
+        changeWeek: diffOverDays(pts, 7),
+        changeMonth: diffOverDays(pts, 30),
         changeQuarter: diffOverDays(pts, 90),
-        changeYear:    diffOverDays(pts, 365),
+        changeYear: diffOverDays(pts, 365),
+        changeYear3: diffOverDays(pts, 1095),
       });
     });
 
-    if (!items.length) {
-      board.style.display = "none";
-      return;
-    }
+    if (!items.length) { board.style.display = "none"; return; }
 
-    // 排序逻辑
-    items.sort((a, b) => {
-      let valA = a[currentSortKey];
-      let valB = b[currentSortKey];
-      if (currentSortOrder === "desc") {
-        return valB - valA;
-      } else {
-        return valA - valB;
-      }
+    // 单日合计只算停在最新交易日的那批，避免个别品种停在旧日期
+    items.forEach((it) => { if (it.date === date) dayTotal += it.changeDay; });
+
+    const top = sortTop(items, (it) => it[BOARD_SORT.key], BOARD_SORT, 7);
+
+    renderAbTable(board, {
+      title: `${category === "broad" ? "宽基" : "行业"}份额变化排行`,
+      sub: "点击表头排序 · 前7名",
+      note: `${date} 单日 · 全池合计 ${signed(dayTotal, 1)} 亿份`,
+      cols: [
+        { label: "#", width: "26px", align: "right" },
+        { label: "代码", width: "62px" },
+        { label: "名称" },
+        { label: "份额(亿)", width: "72px", sort: "value" },
+        { label: "昨日", width: "72px", sort: "changeDay" },
+        { label: "近一周", width: "74px", sort: "changeWeek" },
+        { label: "近一月", width: "74px", sort: "changeMonth" },
+        { label: "近三月", width: "74px", sort: "changeQuarter" },
+        { label: "近一年", width: "74px", sort: "changeYear" },
+        { label: "近三年", width: "74px", sort: "changeYear3", tip: "数据不足三年时按最早一条起算" },
+      ],
+      rows: top.map((it, i) => `
+        <td class="num">${i + 1}</td>
+        <td>${it.code}</td>
+        <td class="cell-name" title="${it.name}"><span class="nm-full">${it.name}</span><span class="nm-short">${stripETF(it.name)}</span></td>
+        ${numCell(it.value)}
+        ${diffCell(it.changeDay)}
+        ${diffCell(it.changeWeek)}
+        ${diffCell(it.changeMonth)}
+        ${diffCell(it.changeQuarter)}
+        ${diffCell(it.changeYear)}
+        ${diffCell(it.changeYear3)}`),
+      sort: BOARD_SORT,
+      onSort: (key) => {
+        toggleSort(BOARD_SORT, key, "desc");
+        renderLeaderboard(category);
+      },
     });
-
-    // 直接取前七名
-    const displayItems = items.slice(0, 7);
-
-    // 排序表头图标辅助函数
-    const getSortIcon = (key) => {
-      if (currentSortKey !== key) return '<span class="sort-icon">↕</span>';
-      return currentSortOrder === 'desc' ? '<span class="sort-icon">▼</span>' : '<span class="sort-icon">▲</span>';
-    };
-    const getSortClass = (key) => currentSortKey === key ? 'active-sort' : '';
-
-    board.innerHTML = `
-      <div class="ab-title">
-        ${category === "broad" ? "宽基" : "行业"}份额变化排行
-        <span class="ab-sub">（点击表头排序 · 前7名）</span>
-      </div>
-      <table>
-        <!-- 【修复】给 8 列固定宽度：名称列吃剩余宽度并省略号显示，数字列固定且右对齐，窄屏不再互相压字 -->
-        <colgroup>
-          <col style="width:30px"><col style="width:62px"><col><col style="width:66px">
-          <col style="width:70px"><col style="width:70px"><col style="width:70px"><col style="width:70px">
-        </colgroup>
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>代码</th>
-            <th>名称</th>
-            <th class="sortable ${getSortClass('value')}" data-sort="value" style="text-align:right">份额(亿) ${getSortIcon('value')}</th>
-            <th class="sortable ${getSortClass('changeYear')}" data-sort="changeYear" style="text-align:right">近一年 ${getSortIcon('changeYear')}</th>
-            <th class="sortable ${getSortClass('changeQuarter')}" data-sort="changeQuarter" style="text-align:right">近三月 ${getSortIcon('changeQuarter')}</th>
-            <th class="sortable ${getSortClass('changeMonth')}" data-sort="changeMonth" style="text-align:right">近一月 ${getSortIcon('changeMonth')}</th>
-            <th class="sortable ${getSortClass('changeWeek')}" data-sort="changeWeek" style="text-align:right">近一周 ${getSortIcon('changeWeek')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${displayItems.map((item, idx) => `
-            <tr>
-              <td>${idx + 1}</td>
-              <td>${item.code}</td>
-              <td class="cell-name" title="${item.name}">${item.name}</td>
-              ${numCell(item.value)}
-              ${diffCell(item.changeYear)}
-              ${diffCell(item.changeQuarter)}
-              ${diffCell(item.changeMonth)}
-              ${diffCell(item.changeWeek)}
-            </tr>`).join("")}
-        </tbody>
-      </table>
-    `;
     board.style.display = "block";
-
-    // 绑定表头点击排序事件
-    board.querySelectorAll('th.sortable').forEach(th => {
-      th.addEventListener('click', () => {
-        const key = th.dataset.sort;
-        if (currentSortKey === key) {
-          // 同一个列，切换升降序
-          currentSortOrder = currentSortOrder === "desc" ? "asc" : "desc";
-        } else {
-          // 不同列，默认降序
-          currentSortKey = key;
-          currentSortOrder = "desc";
-        }
-        renderLeaderboard(currentCategory);
-      });
-    });
   }
 
   function initDOM() {
+    // 只铺结构，显隐统一由 showCategory 决定，避免两处各设一次 display
     gridEl.innerHTML = GROUPS.map((g, idx) => {
-      const cmap = buildColorMap(g);   // 【修复】图例与曲线用同一套组内配色
-      const legendHtml = codesWithData(g).map(c => `
-        <span class="legend-item"><i style="background:${cmap[c] || PALETTE[0]}"></i>${shortName(c)}</span>
-      `).join("");
-
-      const tabs = buildTabs(g);
-      let tabsHtml = "";
-      if (tabs && tabs.length > 1) {
-        tabsHtml = `
-          <div class="group-tabs" id="tabs-${idx}">
-            ${tabs.map((t, ti) =>
-              `<button class="tab-btn${ti === 0 ? " active" : ""}" data-tab="${ti}">${t.label}</button>`
-            ).join("")}
-          </div>
-        `;
-      }
-
       const category = g.category || "broad";
-      const displayStyle = groupHasData(g) && category === "broad" ? "flex" : "none";
-
       return `
-        <div class="chart-card" id="card-${idx}" data-category="${category}" style="display: ${displayStyle};">
+        <div class="chart-card" id="card-${idx}" data-category="${category}" style="display: none;">
           <div class="chart-header">
             <div>
               <div class="chart-title">${g.name}</div>
-              <div class="chart-legend">${legendHtml}</div>
+              <div class="chart-legend">${legendHtml(g)}</div>
             </div>
-            ${tabsHtml}
+            ${tabsHtml(g, idx)}
           </div>
           <div class="chart-body" id="chart-${idx}"></div>
         </div>
@@ -471,18 +455,25 @@ window.__ETF_GROUPS__ = [
     }).join("");
   }
 
+  /* 主题相关的图表外观：建图与切换明暗共用同一份，不再各写一遍 */
+  const themeOptions = (th) => ({
+    layout: {
+      background: { type: "solid", color: "transparent" },
+      textColor: th.text, fontSize: 11, attributionLogo: false,
+    },
+    grid: { vertLines: { color: th.grid }, horzLines: { color: th.grid } },
+    crosshair: {
+      mode: LightweightCharts.CrosshairMode.Normal,
+      vertLine: { color: th.cross, width: 1, style: 2, labelBackgroundColor: th.labelBg },
+      horzLine: { color: th.cross, width: 1, style: 2, labelBackgroundColor: th.labelBg },
+    },
+  });
+
   function createChart(containerId, group, groupIdx) {
     const el = document.getElementById(containerId);
-    const th = chartTheme();
     const chart = LightweightCharts.createChart(el, {
+      ...themeOptions(chartTheme()),
       autoSize: true,
-      layout: { background: { type: "solid", color: "transparent" }, textColor: th.text, fontSize: 11, attributionLogo: false },
-      grid: { vertLines: { color: th.grid }, horzLines: { color: th.grid } },
-      crosshair: {
-        mode: LightweightCharts.CrosshairMode.Normal,
-        vertLine: { color: th.cross, width: 1, style: 2, labelBackgroundColor: th.labelBg },
-        horzLine: { color: th.cross, width: 1, style: 2, labelBackgroundColor: th.labelBg },
-      },
       rightPriceScale: { borderColor: "transparent", scaleMargins: { top: 0.12, bottom: 0.06 } },
       leftPriceScale: { visible: false },
       timeScale: {
@@ -572,15 +563,12 @@ window.__ETF_GROUPS__ = [
         }
       });
 
-      const visibleDays = (new Date(toStr).getTime() - new Date(fromStr).getTime()) / (1000 * 60 * 60 * 24);
-      rangeBtns.forEach(b => {
-        let isActive = false;
-        if (b.dataset.months === "0" && visibleDays > 700) isActive = true;
-        if (b.dataset.months === "12" && visibleDays > 300 && visibleDays < 400) isActive = true;
-        if (b.dataset.months === "6" && visibleDays > 150 && visibleDays < 200) isActive = true;
-        if (b.dataset.months === "3" && visibleDays > 70 && visibleDays < 110) isActive = true;
-        if (b.dataset.months === "1" && visibleDays < 45) isActive = true;
-        b.classList.toggle("active", isActive);
+      // 视觉区间落在哪个按钮的窗口内就高亮哪个（月份 => [最小天数, 最大天数]）
+      const visibleDays = (new Date(toStr).getTime() - new Date(fromStr).getTime()) / 86400000;
+      const RANGE_WINDOW = { "0": [700, Infinity], "12": [300, 400], "6": [150, 200], "3": [70, 110], "1": [0, 45] };
+      rangeBtns.forEach((b) => {
+        const w = RANGE_WINDOW[b.dataset.months];
+        b.classList.toggle("active", !!w && visibleDays > w[0] && visibleDays < w[1]);
       });
 
       setTimeout(() => { isSyncingTime = false; }, 50);
@@ -594,8 +582,7 @@ window.__ETF_GROUPS__ = [
 
       chartInstances.forEach(otherCtx => {
         if (otherCtx.chart !== ctx.chart) {
-          const otherCard = document.getElementById(`card-${otherCtx.groupIdx}`);
-          if (otherCard && otherCard.style.display === "none") return;
+          if (!cardVisible(otherCtx.groupIdx)) return;
 
           if (!param.time) {
             otherCtx.chart.clearCrosshairPosition();
@@ -636,7 +623,7 @@ window.__ETF_GROUPS__ = [
         if (!d) return;
 
         hasData = true;
-        const nm = NAME_MAP[code] || code;
+        const nm = nameOf(code);
         let labelHtml = nm === code
           ? `<span class="lw-label">${code}</span>`
           : `<span class="lw-label">${nm}<span class="lw-code">${code}</span></span>`;
@@ -684,11 +671,10 @@ window.__ETF_GROUPS__ = [
       ctx.splitMarkers = {};
       ctx.splitEventMap = {};
 
-      const card = document.getElementById(`card-${ctx.groupIdx}`);
-      if (card && card.style.display === "none") return;
+      if (!cardVisible(ctx.groupIdx)) return;
 
       ctx.group.codes.forEach((code) => {
-        const pts = sortByDate(DATA.series[code] || []);
+        const pts = pointsOf(code);
         if (!pts.length) return;
 
         const base = pts[0].shares_yi || 1;
@@ -731,12 +717,9 @@ window.__ETF_GROUPS__ = [
           maxVal: maxPt.shares_yi,
         };
 
-        const events = SPLIT_EVENTS[code] || [];
-        // 早于/晚于现有数据的事件不上图（它们在顶部「历史拆分/合并」公告板里公示）
-        const firstPtDate = pts.length ? pts[0].date : null;
-        const lastPtDate = pts.length ? pts[pts.length - 1].date : null;
-        ctx.splitMarkers[code] = events
-          .filter((ev) => firstPtDate && ev.date >= firstPtDate && (!lastPtDate || ev.date <= lastPtDate))
+        // 早于/晚于现有数据的事件不上图（它们在「历史拆分 / 合并」公告板里公示）
+        ctx.splitMarkers[code] = (SPLIT_EVENTS[code] || [])
+          .filter((ev) => inData(pts, ev.date))
           .map((ev) => {
             let alignedDate = null;
             for (const p of pts) {
@@ -748,7 +731,7 @@ window.__ETF_GROUPS__ = [
             if (!ctx.splitEventMap[alignedDate]) ctx.splitEventMap[alignedDate] = [];
             ctx.splitEventMap[alignedDate].push({
               code,
-              name: NAME_MAP[code] || code,
+              name: nameOf(code),
               date: ev.date,
               ratio: ev.ratio,
               type: ev.type,
@@ -794,15 +777,9 @@ window.__ETF_GROUPS__ = [
     });
 
     // 用“当前可见图表”的并集算区间，避免行业/宽基互相拖着对方的时间轴
-    const visibleDates = [];
-    chartInstances.forEach((ctx) => {
-      const card = document.getElementById(`card-${ctx.groupIdx}`);
-      if (card && card.style.display === "none") return;
-      ctx.group.codes.forEach((code) => {
-        (DATA.series[code] || []).forEach((p) => visibleDates.push(p.date));
-      });
-    });
-    const dates = [...new Set(visibleDates)].sort();
+    const dates = datesOf(
+      chartInstances.filter((ctx) => cardVisible(ctx.groupIdx)).flatMap((ctx) => ctx.group.codes)
+    );
     if (!dates.length) return;
 
     const lastDateStr = dates[dates.length - 1];
@@ -823,11 +800,9 @@ window.__ETF_GROUPS__ = [
     }
 
     isSyncingTime = true;
-    chartInstances.forEach(ctx => {
-      const card = document.getElementById(`card-${ctx.groupIdx}`);
-      if (card && card.style.display !== "none") {
-        try { ctx.chart.timeScale().setVisibleRange({ from: fromStr, to: lastDateStr }); } catch (e) {}
-      }
+    chartInstances.forEach((ctx) => {
+      if (!cardVisible(ctx.groupIdx)) return;
+      try { ctx.chart.timeScale().setVisibleRange({ from: fromStr, to: lastDateStr }); } catch (e) {}
     });
     setTimeout(() => { isSyncingTime = false; }, 100);
   }
@@ -837,17 +812,8 @@ window.__ETF_GROUPS__ = [
   });
 
   function applyChartTheme() {
-    const th = chartTheme();
-    chartInstances.forEach((ctx) => {
-      ctx.chart.applyOptions({
-        layout: { textColor: th.text },
-        grid: { vertLines: { color: th.grid }, horzLines: { color: th.grid } },
-        crosshair: {
-          vertLine: { color: th.cross, labelBackgroundColor: th.labelBg },
-          horzLine: { color: th.cross, labelBackgroundColor: th.labelBg },
-        },
-      });
-    });
+    const opts = themeOptions(chartTheme());
+    chartInstances.forEach((ctx) => ctx.chart.applyOptions(opts));
   }
   onTheme(applyChartTheme);
 
@@ -887,21 +853,26 @@ window.__ETF_GROUPS__ = [
     setTimeout(() => { applyMode(currentMode); }, 50);
   }
 
-  function showSectorLoading() {
+  /* 行业数据加载提示：传文案则显示，传 null 则移除 */
+  function sectorTip(msg) {
     let tip = document.getElementById("etf-data-loading");
+    if (!msg) { if (tip) tip.remove(); return; }
     if (!tip) {
       tip = document.createElement("div");
       tip.id = "etf-data-loading";
       tip.className = "empty";
-      tip.textContent = "行业数据加载中…";
       gridEl.parentNode.insertBefore(tip, gridEl);
     }
-    tip.style.display = "block";
+    tip.textContent = msg;
   }
 
-  function hideSectorLoading() {
-    const tip = document.getElementById("etf-data-loading");
-    if (tip) tip.remove();
+  // 历史拆分/合并：点按钮展开或收起
+  const annToggleBtn = document.getElementById("ann-toggle");
+  if (annToggleBtn) {
+    annToggleBtn.addEventListener("click", () => {
+      annOpen = !annOpen;
+      renderAnnouncementBoard(currentCategory);
+    });
   }
 
   categoryBtns.forEach((btn) => {
@@ -913,18 +884,14 @@ window.__ETF_GROUPS__ = [
       const category = btn.dataset.category;
 
       if (category === "sector" && sectorState !== "loaded") {
-        showSectorLoading();
+        sectorTip("行业数据加载中…");
         loadSectorData().then(() => {
-          hideSectorLoading();
+          sectorTip(null);
           if (currentCategory === "sector" || btn.classList.contains("active")) {
             showCategory("sector");
           }
         }).catch((err) => {
-          hideSectorLoading();
-          const tip = document.createElement("div");
-          tip.className = "empty";
-          tip.textContent = "行业数据加载失败：" + err.message;
-          gridEl.parentNode.insertBefore(tip, gridEl);
+          sectorTip("行业数据加载失败：" + err.message);
         });
         return;
       }
