@@ -2964,6 +2964,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 114.85
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 114.47
       }
     ],
     "512710": [
@@ -5862,6 +5866,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 128.53
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 128.41
       }
     ],
     "159865": [
@@ -8760,6 +8768,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 119.59
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 119.97
       }
     ],
     "159992": [
@@ -11658,6 +11670,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 173.09
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 172.55
       }
     ],
     "512170": [
@@ -14556,6 +14572,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 669.52
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 669.22
       }
     ],
     "159516": [
@@ -17454,6 +17474,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 571.01
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 568.61
       }
     ],
     "562500": [
@@ -20352,6 +20376,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 186.43
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 187.12
       }
     ],
     "512690": [
@@ -23250,6 +23278,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 289.54
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 287.85
       }
     ],
     "159870": [
@@ -26148,6 +26180,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 115.37
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 113.32
       }
     ],
     "512400": [
@@ -29046,6 +29082,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 110.18
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 110.17
       }
     ],
     "512890": [
@@ -31944,6 +31984,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 239.23
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 240.34
       }
     ],
     "512000": [
@@ -34842,6 +34886,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 691.51
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 689.63
       }
     ],
     "513330": [
@@ -37739,6 +37787,10 @@ window.__ETF_SHARE_SECTOR__ = {
       },
       {
         "date": "2026-12-28",
+        "shares_yi": 880.07
+      },
+      {
+        "date": "2026-12-29",
         "shares_yi": 880.07
       }
     ],
@@ -40638,6 +40690,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 141.41
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 139.09
       }
     ],
     "515880": [
@@ -43536,6 +43592,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 589.36
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 592.8
       }
     ],
     "512800": [
@@ -46434,6 +46494,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 122.47
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 126.24
       }
     ],
     "518880": [
@@ -49332,6 +49396,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 111.96
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 111.84
       }
     ],
     "588170": [
@@ -51018,6 +51086,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 909.99
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 914.43
       }
     ],
     "588200": [
@@ -55076,6 +55148,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 454.44
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 455.2
       }
     ],
     "588710": [
@@ -56614,6 +56690,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 193.57
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 193.99
       }
     ],
     "159558": [
@@ -59084,6 +59164,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 219.54
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 217.98
       }
     ],
     "513180": [
@@ -64522,6 +64606,10 @@ window.__ETF_SHARE_SECTOR__ = {
       {
         "date": "2026-12-28",
         "shares_yi": 897.24
+      },
+      {
+        "date": "2026-12-29",
+        "shares_yi": 897.13
       }
     ]
   },
